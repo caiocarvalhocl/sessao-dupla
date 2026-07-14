@@ -22,6 +22,26 @@ class AuthController extends Notifier<AsyncValue<void>> {
             .signUp(name: name, email: email, password: password),
       );
 
+  Future<bool> signInWithGoogle() async {
+    state = const AsyncLoading();
+    try {
+      await ref.read(authRepositoryProvider).signInWithGoogle();
+      state = const AsyncData(null);
+      return true;
+    } on FirebaseAuthException catch (error, stack) {
+      if (error.code.contains('cancel')) {
+        // Usuario fechou o fluxo do Google: nao e erro, so desistencia.
+        state = const AsyncData(null);
+        return false;
+      }
+      state = AsyncError(_readable(error), stack);
+      return false;
+    } catch (error, stack) {
+      state = AsyncError(error, stack);
+      return false;
+    }
+  }
+
   Future<bool> resetPassword(String email) => _run(
         () => ref.read(authRepositoryProvider).sendPasswordReset(email),
       );

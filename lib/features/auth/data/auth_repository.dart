@@ -33,6 +33,26 @@ class AuthRepository {
     });
   }
 
+  /// Login com Google sem pacote extra: o signInWithProvider abre o fluxo
+  /// nativo/web do proprio Firebase Auth. Requer o provedor Google ativado
+  /// no Console e a impressao digital SHA-1 registrada no app Android.
+  Future<void> signInWithGoogle() async {
+    final credential = await _auth.signInWithProvider(GoogleAuthProvider());
+    final user = credential.user!;
+    // Primeira vez com Google: cria o documento espelho que o cadastro por
+    // email cria manualmente.
+    final doc = _firestore.collection('users').doc(user.uid);
+    final snap = await doc.get();
+    if (!snap.exists) {
+      await doc.set({
+        'name': user.displayName ?? 'Alguém',
+        'email': user.email,
+        'coupleId': null,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email);
 

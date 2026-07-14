@@ -27,6 +27,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _google() async {
+    final ok =
+        await ref.read(authControllerProvider.notifier).signInWithGoogle();
+    if (!ok && mounted) {
+      final error = ref.read(authControllerProvider).error;
+      if (error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
   Future<void> _forgotPassword() async {
     final controller = TextEditingController(text: _email.text.trim());
     final email = await showDialog<String>(
@@ -178,6 +190,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   CircularProgressIndicator(strokeWidth: 2.5),
                             )
                           : Text(_isSignUp ? 'Criar conta' : 'Entrar'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Expanded(child: Divider()),
+                        Padding(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text('ou',
+                              style: TextStyle(
+                                  color: scheme.onSurfaceVariant)),
+                        ),
+                        const Expanded(child: Divider()),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: isLoading ? null : _google,
+                      icon: const Icon(Icons.g_mobiledata_rounded, size: 30),
+                      label: const Text('Continuar com Google'),
                     ),
                     const SizedBox(height: 12),
                     TextButton(
