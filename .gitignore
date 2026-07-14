@@ -54,3 +54,7 @@ app.*.map.json
 # O que nao pode entrar no Git e o token da TMDB, sempre via --dart-define
 # ou .env (acima). O acesso de verdade e controlado pelas Firestore Security
 # Rules, nao pelo segredo desses arquivos.
+
+# Cloud Functions
+functions/node_modules/
+functions/lib/

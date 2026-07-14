@@ -1,1 +1,35 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"sessao-dupla","appId":"1:1030018755776:android:c878e3b531142136ef9125","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"sessao-dupla","configurations":{"android":"1:1030018755776:android:c878e3b531142136ef9125","ios":"1:1030018755776:ios:f1dee06b1c6b8557ef9125","web":"1:1030018755776:web:62713e7fb7c8504bef9125"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "sessao-dupla",
+          "appId": "1:1030018755776:android:c878e3b531142136ef9125",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "sessao-dupla",
+          "configurations": {
+            "android": "1:1030018755776:android:c878e3b531142136ef9125",
+            "ios": "1:1030018755776:ios:f1dee06b1c6b8557ef9125",
+            "web": "1:1030018755776:web:62713e7fb7c8504bef9125"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "predeploy": [
+        "npm --prefix functions run build"
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
