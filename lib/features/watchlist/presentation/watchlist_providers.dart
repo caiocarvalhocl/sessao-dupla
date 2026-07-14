@@ -16,6 +16,11 @@ final watchlistProvider =
   return ref.watch(watchlistRepositoryProvider).watch(coupleId);
 });
 
+/// Nomes dos generos da TMDB (cacheado enquanto o app estiver aberto).
+final genresProvider = FutureProvider<Map<int, String>>((ref) {
+  return ref.watch(tmdbRepositoryProvider).genres();
+});
+
 /// Texto de busca atual (Notifier manual, sem StateProvider legado).
 class SearchQuery extends Notifier<String> {
   @override

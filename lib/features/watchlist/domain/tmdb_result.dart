@@ -8,6 +8,7 @@ class TmdbResult {
     this.year,
     this.overview,
     this.voteAverage,
+    this.genreIds = const [],
   });
 
   final int id;
@@ -17,6 +18,7 @@ class TmdbResult {
   final String? year;
   final String? overview;
   final double? voteAverage;
+  final List<int> genreIds;
 
   static TmdbResult? fromMap(Map<String, dynamic> map) {
     final type = map['media_type'] as String?;
@@ -37,6 +39,10 @@ class TmdbResult {
       year: (date != null && date.length >= 4) ? date.substring(0, 4) : null,
       overview: map['overview'] as String?,
       voteAverage: (map['vote_average'] as num?)?.toDouble(),
+      genreIds: (map['genre_ids'] as List<dynamic>?)
+              ?.map((id) => (id as num).toInt())
+              .toList() ??
+          const [],
     );
   }
 }

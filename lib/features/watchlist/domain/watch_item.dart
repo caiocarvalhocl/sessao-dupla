@@ -35,6 +35,7 @@ class WatchItem {
     this.year,
     this.addedAt,
     this.status = WatchStatus.toWatch,
+    this.genreIds = const [],
   });
 
   final int tmdbId;
@@ -48,6 +49,9 @@ class WatchItem {
   final String addedByName;
   final DateTime? addedAt;
   final WatchStatus status;
+
+  /// Ids de genero da TMDB (vem de graca na busca e nos detalhes).
+  final List<int> genreIds;
 
   /// Id do documento: deterministico para o mesmo filme nao entrar duas vezes.
   String get docId => '${mediaType}_$tmdbId';
@@ -64,6 +68,7 @@ class WatchItem {
         'addedByName': addedByName,
         'addedAt': FieldValue.serverTimestamp(),
         'status': status.dbValue,
+        'genreIds': genreIds,
       };
 
   factory WatchItem.fromMap(Map<String, dynamic> map) => WatchItem(
@@ -76,5 +81,9 @@ class WatchItem {
         addedByName: map['addedByName'] as String? ?? '',
         addedAt: (map['addedAt'] as Timestamp?)?.toDate(),
         status: WatchStatus.fromDb(map),
+        genreIds: (map['genreIds'] as List<dynamic>?)
+                ?.map((id) => (id as num).toInt())
+                .toList() ??
+            const [],
       );
 }

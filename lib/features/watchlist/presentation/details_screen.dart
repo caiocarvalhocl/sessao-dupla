@@ -127,6 +127,13 @@ class DetailsScreen extends ConsumerWidget {
                           final coupleId = ref.read(coupleIdProvider);
                           final user = ref.read(authStateProvider).value;
                           if (coupleId == null || user == null) return;
+                          final genreIds =
+                              ((data['genres'] as List<dynamic>?) ?? [])
+                                  .map((genre) =>
+                                      ((genre as Map<String, dynamic>)['id']
+                                              as num)
+                                          .toInt())
+                                  .toList();
                           await ref.read(watchlistRepositoryProvider).add(
                                 coupleId,
                                 WatchItem(
@@ -138,6 +145,7 @@ class DetailsScreen extends ConsumerWidget {
                                   addedBy: user.uid,
                                   addedByName:
                                       user.displayName ?? 'Alguém',
+                                  genreIds: genreIds,
                                 ),
                               );
                           if (context.mounted) {

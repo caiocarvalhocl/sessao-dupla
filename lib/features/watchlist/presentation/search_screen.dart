@@ -54,6 +54,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       year: result.year,
       addedBy: user.uid,
       addedByName: user.displayName ?? 'Alguém',
+      genreIds: result.genreIds,
     );
     await ref.read(watchlistRepositoryProvider).add(coupleId, item);
     if (mounted) {

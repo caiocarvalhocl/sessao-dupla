@@ -18,6 +18,66 @@ class WatchlistScreen extends ConsumerStatefulWidget {
 
 class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   WatchStatus _filter = WatchStatus.toWatch;
+  String? _mediaType; // null = tudo, 'movie' ou 'tv'
+  int? _genreId; // null = todos os generos
+
+  Widget _buildFilterChips(List<WatchItem> statusItems) {
+    final genreNames = ref.watch(genresProvider).value ?? const <int, String>{};
+    final availableGenres = <int>{
+      for (final item in statusItems) ...item.genreIds,
+    }.toList()
+      ..sort((a, b) =>
+          (genreNames[a] ?? '$a').compareTo(genreNames[b] ?? '$b'));
+
+    Widget chip({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) =>
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FilterChip(
+            label: Text(label),
+            selected: selected,
+            showCheckmark: false,
+            onSelected: (_) => onTap(),
+          ),
+        );
+
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          chip(
+            label: 'Filmes',
+            selected: _mediaType == 'movie',
+            onTap: () => setState(() =>
+                _mediaType = _mediaType == 'movie' ? null : 'movie'),
+          ),
+          chip(
+            label: 'Séries',
+            selected: _mediaType == 'tv',
+            onTap: () =>
+                setState(() => _mediaType = _mediaType == 'tv' ? null : 'tv'),
+          ),
+          if (availableGenres.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: VerticalDivider(width: 8, indent: 8, endIndent: 8),
+            ),
+          for (final id in availableGenres)
+            chip(
+              label: genreNames[id] ?? 'Gênero $id',
+              selected: _genreId == id,
+              onTap: () =>
+                  setState(() => _genreId = _genreId == id ? null : id),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,11 +127,27 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
                 ),
               ),
               data: (snap) {
-                final filtered = snap.items
+                final statusItems = snap.items
                     .where((item) => item.status == _filter)
                     .toList();
+                final filtered = statusItems
+                    .where((item) =>
+                        _mediaType == null || item.mediaType == _mediaType)
+                    .where((item) =>
+                        _genreId == null || item.genreIds.contains(_genreId))
+                    .toList();
                 final content = filtered.isEmpty
-                    ? _EmptyState(filter: _filter)
+                    ? (statusItems.isEmpty
+                        ? _EmptyState(filter: _filter)
+                        : Center(
+                            child: Text(
+                              'Nada com esses filtros por aqui.',
+                              style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant),
+                            ),
+                          ))
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
                         itemCount: filtered.length,
@@ -83,6 +159,8 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
                 return Column(
                   children: [
                     if (snap.fromCache) const _OfflineBanner(),
+                    _buildFilterChips(statusItems),
+                    const SizedBox(height: 8),
                     Expanded(child: content),
                   ],
                 );

@@ -39,6 +39,24 @@ class TmdbRepository {
         .toList();
   });
 
+  /// Mapa id -> nome de genero, filmes e series juntos, em pt-BR.
+  /// A TMDB usa os mesmos ids nos dois catalogos quando o genero coincide.
+  Future<Map<int, String>> genres() => _guard(() async {
+    final responses = await Future.wait([
+      _dio.get('/genre/movie/list', queryParameters: {'language': 'pt-BR'}),
+      _dio.get('/genre/tv/list', queryParameters: {'language': 'pt-BR'}),
+    ]);
+    final map = <int, String>{};
+    for (final response in responses) {
+      for (final genre
+          in (response.data['genres'] as List<dynamic>? ?? [])) {
+        map[((genre as Map<String, dynamic>)['id'] as num).toInt()] =
+            genre['name'] as String;
+      }
+    }
+    return map;
+  });
+
   /// Detalhes de um filme ('movie') ou serie ('tv').
   Future<Map<String, dynamic>> details(String mediaType, int id) =>
       _guard(() async {
