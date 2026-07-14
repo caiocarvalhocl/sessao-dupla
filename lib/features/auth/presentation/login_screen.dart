@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_theme.dart';
+import 'auth_controller.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _isSignUp = false;
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final controller = ref.read(authControllerProvider.notifier);
+    final ok = _isSignUp
+        ? await controller.signUp(
+            _name.text.trim(), _email.text.trim(), _password.text)
+        : await controller.signIn(_email.text.trim(), _password.text);
+    if (!ok && mounted) {
+      final error = ref.read(authControllerProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
+    }
+    // Se deu certo, o redirect do router leva para /pairing ou /watchlist.
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading = ref.watch(authControllerProvider).isLoading;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _DoubleSessionLogo(),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Sessão Dupla',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'A lista de filmes e séries de vocês dois,\nsempre no mesmo lugar.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 40),
+                    if (_isSignUp) ...[
+                      TextFormField(
+                        controller: _name,
+                        textInputAction: TextInputAction.next,
+                        decoration:
+                            const InputDecoration(hintText: 'Seu nome'),
+                        validator: (value) =>
+                            (value == null || value.trim().isEmpty)
+                                ? 'Como podemos te chamar?'
+                                : null,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(hintText: 'Email'),
+                      validator: (value) =>
+                          (value == null || !value.contains('@'))
+                              ? 'Digite um email válido'
+                              : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: _obscure,
+                      onFieldSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        hintText: 'Senha',
+                        suffixIcon: IconButton(
+                          onPressed: () =>
+                              setState(() => _obscure = !_obscure),
+                          icon: Icon(_obscure
+                              ? Icons.visibility_off_rounded
+                              : Icons.visibility_rounded),
+                        ),
+                      ),
+                      validator: (value) =>
+                          (value == null || value.length < 6)
+                              ? 'Pelo menos 6 caracteres'
+                              : null,
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: isLoading ? null : _submit,
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2.5),
+                            )
+                          : Text(_isSignUp ? 'Criar conta' : 'Entrar'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: isLoading
+                          ? null
+                          : () => setState(() => _isSignUp = !_isSignUp),
+                      child: Text(
+                        _isSignUp
+                            ? 'Já tenho conta, quero entrar'
+                            : 'Primeira vez aqui? Criar conta',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Assinatura visual do app: dois "posters" sobrepostos, a dupla.
+class _DoubleSessionLogo extends StatelessWidget {
+  const _DoubleSessionLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 96,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Transform.translate(
+            offset: const Offset(-18, 0),
+            child: Transform.rotate(
+              angle: -0.12,
+              child: _poster(scheme.surfaceContainerHighest, null),
+            ),
+          ),
+          Transform.translate(
+            offset: const Offset(18, 0),
+            child: Transform.rotate(
+              angle: 0.10,
+              child: _poster(
+                AppTheme.seed,
+                Icon(Icons.favorite_rounded,
+                    color: scheme.onPrimary, size: 26),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _poster(Color color, Widget? child) => Container(
+        width: 58,
+        height: 82,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Center(child: child),
+      );
+}

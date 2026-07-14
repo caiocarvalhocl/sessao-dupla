@@ -1,0 +1,281 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/providers/firebase_providers.dart';
+import '../data/watchlist_repository.dart';
+import '../domain/watch_item.dart';
+import 'watchlist_providers.dart';
+
+class WatchlistScreen extends ConsumerStatefulWidget {
+  const WatchlistScreen({super.key});
+
+  @override
+  ConsumerState<WatchlistScreen> createState() => _WatchlistScreenState();
+}
+
+class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
+  WatchStatus _filter = WatchStatus.toWatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final watchlist = ref.watch(watchlistProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nossa lista')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.go('/search'),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Adicionar'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: SegmentedButton<WatchStatus>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: WatchStatus.toWatch,
+                  label: Text('Para ver'),
+                ),
+                ButtonSegment(
+                  value: WatchStatus.unfinished,
+                  label: Text('Não terminamos'),
+                ),
+                ButtonSegment(
+                  value: WatchStatus.watched,
+                  label: Text('Já vimos'),
+                ),
+              ],
+              selected: {_filter},
+              onSelectionChanged: (selection) =>
+                  setState(() => _filter = selection.first),
+            ),
+          ),
+          Expanded(
+            child: watchlist.when(
+              loading: () =>
+                  const Center(child: CircularProgressIndicator()),
+              error: (error, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Não deu para carregar a lista.\n$error',
+                      textAlign: TextAlign.center),
+                ),
+              ),
+              data: (items) {
+                final filtered =
+                    items.where((item) => item.status == _filter).toList();
+                if (filtered.isEmpty) {
+                  return _EmptyState(filter: _filter);
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) =>
+                      _WatchItemCard(item: filtered[index]),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WatchItemCard extends ConsumerWidget {
+  const _WatchItemCard({required this.item});
+  final WatchItem item;
+
+  static const _statusIcons = {
+    WatchStatus.toWatch: Icons.schedule_rounded,
+    WatchStatus.unfinished: Icons.pause_circle_outline_rounded,
+    WatchStatus.watched: Icons.check_circle_rounded,
+  };
+
+  static const _statusLabels = {
+    WatchStatus.toWatch: 'Para ver',
+    WatchStatus.unfinished: 'Não terminamos',
+    WatchStatus.watched: 'Já vimos',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final posterUrl = AppConfig.posterUrl(item.posterPath);
+
+    return Dismissible(
+      key: ValueKey(item.docId),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Icon(Icons.delete_outline_rounded,
+            color: scheme.onErrorContainer),
+      ),
+      onDismissed: (_) {
+        final coupleId = ref.read(coupleIdProvider);
+        if (coupleId != null) {
+          ref.read(watchlistRepositoryProvider).remove(coupleId, item.docId);
+        }
+      },
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () =>
+              context.push('/details/${item.mediaType}/${item.tmdbId}'),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 56,
+                    height: 80,
+                    child: posterUrl == null
+                        ? Container(
+                            color: scheme.surfaceContainerHighest,
+                            child: const Icon(Icons.movie_outlined),
+                          )
+                        : CachedNetworkImage(
+                            imageUrl: posterUrl,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => Container(
+                                color: scheme.surfaceContainerHighest),
+                            errorWidget: (_, _, _) => Container(
+                              color: scheme.surfaceContainerHighest,
+                              child: const Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          item.isMovie ? 'Filme' : 'Série',
+                          if (item.year != null) item.year!,
+                        ].join(' · '),
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Por ${item.addedByName}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: scheme.primary),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<WatchStatus>(
+                  tooltip: 'Mudar situação',
+                  icon: Icon(
+                    _statusIcons[item.status],
+                    color: item.status == WatchStatus.watched
+                        ? scheme.primary
+                        : null,
+                  ),
+                  onSelected: (status) {
+                    final coupleId = ref.read(coupleIdProvider);
+                    if (coupleId != null) {
+                      ref
+                          .read(watchlistRepositoryProvider)
+                          .setStatus(coupleId, item.docId, status);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    for (final status in WatchStatus.values)
+                      PopupMenuItem(
+                        value: status,
+                        enabled: status != item.status,
+                        child: Row(
+                          children: [
+                            Icon(_statusIcons[status], size: 20),
+                            const SizedBox(width: 10),
+                            Text(_statusLabels[status]!),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.filter});
+  final WatchStatus filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, message) = switch (filter) {
+      WatchStatus.toWatch => (
+          Icons.theaters_outlined,
+          'A lista de vocês começa aqui.\nViu algo num reel? Adiciona antes de esquecer.',
+        ),
+      WatchStatus.unfinished => (
+          Icons.pause_circle_outline_rounded,
+          'Nada pela metade.\nQuando dormirem no meio de um filme, ele aparece aqui.',
+        ),
+      WatchStatus.watched => (
+          Icons.check_circle_outline_rounded,
+          'Nada assistido ainda.\nBora mudar isso hoje?',
+        ),
+    };
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 56, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

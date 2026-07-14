@@ -1,0 +1,103 @@
+# Sessão Dupla
+
+Watchlist compartilhada para casais. Viu um corte de filme num reel e esqueceu
+o nome antes de anotar? O Sessão Dupla resolve isso: busca o título na TMDB,
+salva na lista dos dois em tempo real e mostra em quais plataformas de
+streaming ele está disponível no Brasil.
+
+## Stack
+
+- **Flutter** (Android e iOS) com **Riverpod** manual (Notifier, sem codegen)
+- **Firebase**: Firestore (dados + sync em tempo real), Auth (email/senha),
+  Cloud Messaging (push, planejado)
+- **TMDB** via Dio (busca, detalhes, disponibilidade de streaming)
+- **go_router** com StatefulShellRoute (abas: Lista, Buscar, Perfil)
+- **cached_network_image** (posters com cache em disco)
+
+## Arquitetura
+
+Feature-first: cada funcionalidade vive em `lib/features/<nome>` com camadas
+`data`, `domain` e `presentation`. Código transversal (tema, router, cliente
+Dio, providers do Firebase) fica em `lib/core`.
+
+```
+lib/
+  core/           # tema, router, config TMDB, Dio, providers Firebase
+  features/
+    auth/         # login, cadastro, pareamento por código de convite
+    watchlist/    # lista do casal, busca TMDB, detalhes + onde assistir
+    profile/      # perfil, código de convite, sobre
+    notifications/# (pendente) push via Cloud Function + FCM
+```
+
+### Modelo de dados (Firestore)
+
+```
+users/{uid}                     # nome, email, coupleId
+inviteCodes/{code}              # coupleId (lookup do convite sem expor couples)
+couples/{coupleId}              # members[], memberNames{}, inviteCode
+couples/{coupleId}/watchlist/{mediaType_tmdbId}
+                                # título, poster, ano, quem adicionou,
+                                # status: to_watch | unfinished | watched
+```
+
+O id do item é determinístico (`movie_550`), então adicionar o mesmo filme
+duas vezes sobrescreve em vez de duplicar. As regras de acesso estão em
+`firestore.rules` e precisam ser publicadas no Console (Firestore Database >
+Rules > Publish) sempre que mudarem.
+
+## Rodando o projeto
+
+1. **Firebase**: com `firebase login` feito, rode `flutterfire configure` na
+   raiz, selecionando o projeto e marcando **Android e iOS**. Isso gera
+   `lib/firebase_options.dart`, `android/app/google-services.json` e
+   `ios/Runner/GoogleService-Info.plist`. Atenção: até agora o configure foi
+   rodado só com Android; antes do primeiro build iOS (Codemagic), rode de
+   novo marcando as duas plataformas.
+2. **Dependências**: `flutter pub get`.
+3. **Token da TMDB**: gere o Read Access Token em themoviedb.org e rode com
+   `flutter run --dart-define=TMDB_TOKEN=seu_token`. O token nunca entra no
+   código nem no Git.
+4. **Regras**: publique o conteúdo de `firestore.rules` no Console.
+
+### Testando o fluxo do casal
+
+Dois dispositivos (dois emuladores, ou emulador + celular físico), uma conta
+em cada. Um cria o casal e gera o código de 6 letras; o outro entra com o
+código. A lista sincroniza em tempo real entre os dois.
+
+## Troubleshooting
+
+### Erro "Type 'FirebasePlugin' not found" ao compilar
+
+Em julho de 2026, firebase_auth 6.5.x e cloud_firestore 6.7.x foram publicados
+referenciando uma classe que só existe em firebase_core_platform_interface
+8.0.0, sem declarar essa dependência. O pubspec deste projeto contorna isso
+com tetos de versão e um `dependency_overrides` fixando
+`firebase_core_platform_interface: ^6.0.3`.
+
+Quando o Firebase corrigir a release, remova o bloco `dependency_overrides`
+e os tetos (`<6.5.0`, `<6.7.0`), rode `flutter pub upgrade` e, se compilar
+limpo, a correção upstream chegou e o workaround pode sumir.
+
+### Lembrete: pacotes FlutterFire sobem juntos
+
+firebase_core, firebase_auth, cloud_firestore e firebase_messaging são uma
+família versionada em bloco. Nunca atualize um isolado.
+
+## Roadmap
+
+1. ~~Auth + pareamento por código~~ ✔
+2. ~~Watchlist em tempo real (3 estados) + busca TMDB + onde assistir~~ ✔
+3. Push notification (Cloud Function no evento de criação + FCM)
+4. Publicação: conta Apple Developer, pipeline Codemagic + TestFlight,
+   Play Console
+
+## Atribuições obrigatórias
+
+- **TMDB**: "This product uses the TMDB API but is not endorsed or certified
+  by TMDB." (exibido na tela de Perfil)
+- **JustWatch**: a disponibilidade de streaming vem da parceria TMDB +
+  JustWatch e exige o selo de atribuição em **toda** tela que exibir essa
+  informação (componente `JustWatchAttribution`, já aplicado na tela de
+  detalhes). Descumprir pode revogar o acesso à API.

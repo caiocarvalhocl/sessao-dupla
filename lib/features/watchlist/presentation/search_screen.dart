@@ -1,0 +1,215 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/providers/firebase_providers.dart';
+import '../data/watchlist_repository.dart';
+import '../domain/tmdb_result.dart';
+import '../domain/watch_item.dart';
+import 'watchlist_providers.dart';
+
+class SearchScreen extends ConsumerStatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  final _controller = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    // setState para o botao de limpar aparecer/sumir junto com o texto.
+    setState(() {});
+    // Debounce: espera o usuario parar de digitar para nao chamar a TMDB
+    // a cada tecla.
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      ref.read(searchQueryProvider.notifier).set(value);
+    });
+  }
+
+  Future<void> _add(TmdbResult result) async {
+    final coupleId = ref.read(coupleIdProvider);
+    final user = ref.read(authStateProvider).value;
+    if (coupleId == null || user == null) return;
+
+    final item = WatchItem(
+      tmdbId: result.id,
+      mediaType: result.mediaType,
+      title: result.title,
+      posterPath: result.posterPath,
+      year: result.year,
+      addedBy: user.uid,
+      addedByName: user.displayName ?? 'Alguém',
+    );
+    await ref.read(watchlistRepositoryProvider).add(coupleId, item);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${result.title}" entrou na lista de vocês.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final results = ref.watch(searchResultsProvider);
+    final query = ref.watch(searchQueryProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Buscar')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: TextField(
+              controller: _controller,
+                      onChanged: _onChanged,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Aquele filme do reel...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _controller.clear();
+                          ref.read(searchQueryProvider.notifier).set('');
+                          setState(() {});
+                        },
+                      ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: results.when(
+              loading: () =>
+                  const Center(child: CircularProgressIndicator()),
+              error: (error, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'A busca falhou. Confere a conexão\ne o token da TMDB (--dart-define).\n\n$error',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              data: (items) {
+                if (query.length < 2) {
+                  return Center(
+                    child: Text(
+                      'Digite pelo menos 2 letras',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  );
+                }
+                if (items.isEmpty) {
+                  return Center(
+                    child: Text(
+                      'Nada encontrado para "$query"',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final result = items[index];
+                    final posterUrl = AppConfig.posterUrl(result.posterPath);
+                    return Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => context.push(
+                            '/details/${result.mediaType}/${result.id}'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 48,
+                                  height: 68,
+                                  child: posterUrl == null
+                                      ? Container(
+                                          color:
+                                              scheme.surfaceContainerHighest,
+                                          child: const Icon(
+                                              Icons.movie_outlined),
+                                        )
+                                      : CachedNetworkImage(
+                                          imageUrl: posterUrl,
+                                          fit: BoxFit.cover,
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      result.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w700),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        result.mediaType == 'movie'
+                                            ? 'Filme'
+                                            : 'Série',
+                                        if (result.year != null) result.year!,
+                                      ].join(' · '),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                              color:
+                                                  scheme.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton.filledTonal(
+                                tooltip: 'Adicionar à lista',
+                                onPressed: () => _add(result),
+                                icon: const Icon(Icons.add_rounded),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

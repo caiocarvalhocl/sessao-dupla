@@ -1,0 +1,44 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/providers/firebase_providers.dart';
+
+class AuthRepository {
+  AuthRepository(this._auth, this._firestore);
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+
+  Future<void> signIn({required String email, required String password}) =>
+      _auth.signInWithEmailAndPassword(email: email, password: password);
+
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    final user = credential.user!;
+    await user.updateDisplayName(name);
+    // Documento espelho em users/{uid}: guarda o coupleId e, mais adiante,
+    // o token de push (FCM) do aparelho.
+    await _firestore.collection('users').doc(user.uid).set({
+      'name': name,
+      'email': email,
+      'coupleId': null,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> signOut() => _auth.signOut();
+}
+
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AuthRepository(
+    ref.watch(firebaseAuthProvider),
+    ref.watch(firestoreProvider),
+  ),
+);
