@@ -7,9 +7,12 @@ import '../domain/tmdb_result.dart';
 import '../domain/watch_item.dart';
 
 /// Lista do casal em tempo real: Firestore snapshots -> StreamProvider.
-final watchlistProvider = StreamProvider.autoDispose<List<WatchItem>>((ref) {
+final watchlistProvider =
+    StreamProvider.autoDispose<WatchlistSnapshot>((ref) {
   final coupleId = ref.watch(coupleIdProvider);
-  if (coupleId == null) return Stream.value(const []);
+  if (coupleId == null) {
+    return Stream.value((items: const <WatchItem>[], fromCache: false));
+  }
   return ref.watch(watchlistRepositoryProvider).watch(coupleId);
 });
 

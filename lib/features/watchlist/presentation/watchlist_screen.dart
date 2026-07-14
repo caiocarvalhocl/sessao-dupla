@@ -66,18 +66,25 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
                       textAlign: TextAlign.center),
                 ),
               ),
-              data: (items) {
-                final filtered =
-                    items.where((item) => item.status == _filter).toList();
-                if (filtered.isEmpty) {
-                  return _EmptyState(filter: _filter);
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) =>
-                      _WatchItemCard(item: filtered[index]),
+              data: (snap) {
+                final filtered = snap.items
+                    .where((item) => item.status == _filter)
+                    .toList();
+                final content = filtered.isEmpty
+                    ? _EmptyState(filter: _filter)
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: 12),
+                        itemBuilder: (context, index) =>
+                            _WatchItemCard(item: filtered[index]),
+                      );
+                return Column(
+                  children: [
+                    if (snap.fromCache) const _OfflineBanner(),
+                    Expanded(child: content),
+                  ],
                 );
               },
             ),
@@ -230,6 +237,41 @@ class _WatchItemCard extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded,
+              size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Sem conexão agora. Mostrando a lista salva no aparelho; '
+              'mudanças sincronizam quando a internet voltar.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }

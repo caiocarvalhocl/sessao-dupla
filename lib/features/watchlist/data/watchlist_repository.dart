@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../domain/watch_item.dart';
 
+/// Fotografia da lista: itens + se vieram do cache local (sem conexao).
+typedef WatchlistSnapshot = ({List<WatchItem> items, bool fromCache});
+
 class WatchlistRepository {
   WatchlistRepository(this._firestore);
   final FirebaseFirestore _firestore;
@@ -13,12 +16,19 @@ class WatchlistRepository {
 
   /// Stream em tempo real: quando o parceiro adiciona algo, a lista dos dois
   /// atualiza sozinha. E o coracao do app.
-  Stream<List<WatchItem>> watch(String coupleId) => _collection(coupleId)
+  ///
+  /// includeMetadataChanges expoe se o snapshot veio do cache offline do
+  /// Firestore (que ja persiste em disco por padrao no mobile), permitindo
+  /// avisar na tela que os dados podem estar defasados.
+  Stream<WatchlistSnapshot> watch(String coupleId) => _collection(coupleId)
       .orderBy('addedAt', descending: true)
-      .snapshots()
+      .snapshots(includeMetadataChanges: true)
       .map(
-        (snap) =>
-            snap.docs.map((doc) => WatchItem.fromMap(doc.data())).toList(),
+        (snap) => (
+          items:
+              snap.docs.map((doc) => WatchItem.fromMap(doc.data())).toList(),
+          fromCache: snap.metadata.isFromCache,
+        ),
       );
 
   /// set() com id deterministico: adicionar o mesmo filme duas vezes apenas
