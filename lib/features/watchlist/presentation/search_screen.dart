@@ -102,9 +102,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               error: (error, _) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'A busca falhou. Confere a conexão\ne o token da TMDB (--dart-define).\n\n$error',
-                    textAlign: TextAlign.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('$error', textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      TextButton.icon(
+                        onPressed: () =>
+                            ref.invalidate(searchResultsProvider),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Tentar de novo'),
+                      ),
+                    ],
                   ),
                 ),
               ),
