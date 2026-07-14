@@ -8,13 +8,60 @@ import '../../auth/data/auth_repository.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
+  Future<void> _editName(
+    BuildContext context,
+    WidgetRef ref,
+    String current,
+  ) async {
+    final controller = TextEditingController(text: current);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Como quer ser chamado?'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Seu nome'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (newName == null || newName.isEmpty || newName == current) return;
+    final user = ref.read(authStateProvider).value;
+    if (user == null) return;
+    await ref.read(authRepositoryProvider).updateName(
+          uid: user.uid,
+          name: newName,
+          coupleId: ref.read(coupleIdProvider),
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Agora você é $newName por aqui.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authStateProvider).value;
+    final userDoc = ref.watch(currentUserDocProvider).value;
     final couple = ref.watch(coupleDocProvider).value;
     final scheme = Theme.of(context).colorScheme;
 
-    final name = user?.displayName ?? 'Você';
+    // O doc reage na hora a edicoes; o displayName do Auth pode demorar
+    // um ciclo para refletir.
+    final name =
+        (userDoc?['name'] as String?) ?? user?.displayName ?? 'Você';
     final members = (couple?['members'] as List?)?.length ?? 1;
     final memberNames =
         (couple?['memberNames'] as Map?)?.cast<String, dynamic>() ?? {};
@@ -61,6 +108,11 @@ class ProfileScreen extends ConsumerWidget {
                               ?.copyWith(color: scheme.onSurfaceVariant)),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Editar nome',
+                onPressed: () => _editName(context, ref, name),
+                icon: const Icon(Icons.edit_rounded),
               ),
             ],
           ),

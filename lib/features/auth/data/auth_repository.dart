@@ -53,6 +53,26 @@ class AuthRepository {
     }
   }
 
+  /// Atualiza o nome em todos os lugares que o exibem: perfil do Auth,
+  /// documento users/{uid} e o mapa memberNames do casal (se pareado).
+  Future<void> updateName({
+    required String uid,
+    required String name,
+    String? coupleId,
+  }) async {
+    await _auth.currentUser?.updateDisplayName(name);
+    final batch = _firestore.batch();
+    batch.update(_firestore.collection('users').doc(uid), {'name': name});
+    if (coupleId != null) {
+      batch.update(
+        _firestore.collection('couples').doc(coupleId),
+        {'memberNames.$uid': name},
+      );
+    }
+    await batch.commit();
+    await _auth.currentUser?.reload();
+  }
+
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email);
 
