@@ -22,6 +22,10 @@ class AuthController extends Notifier<AsyncValue<void>> {
             .signUp(name: name, email: email, password: password),
       );
 
+  Future<bool> resetPassword(String email) => _run(
+        () => ref.read(authRepositoryProvider).sendPasswordReset(email),
+      );
+
   Future<bool> _run(Future<void> Function() action) async {
     state = const AsyncLoading();
     try {
@@ -45,6 +49,8 @@ class AuthController extends Notifier<AsyncValue<void>> {
         'email-already-in-use' => 'Esse email já tem conta. Tente entrar.',
         'weak-password' => 'Senha fraca: use pelo menos 6 caracteres.',
         'invalid-email' => 'Esse email não parece válido.',
+        'too-many-requests' =>
+          'Muitas tentativas seguidas. Espere um pouco e tente de novo.',
         _ => 'Não deu certo (${error.code}). Tente de novo.',
       };
 }
