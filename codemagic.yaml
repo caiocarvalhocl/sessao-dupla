@@ -1,0 +1,60 @@
+# Pipeline do Sessão Dupla no Codemagic (tier gratuito: 500 min/mês em macOS).
+#
+# Antes do primeiro build, no painel do Codemagic:
+# 1. Conecte o repositório do GitHub.
+# 2. Crie o grupo de variáveis "sessao_dupla_secrets" com TMDB_TOKEN.
+# 3. Para iOS: crie a integração App Store Connect (chave de API da Apple)
+#    com o nome "sessao_dupla_asc" e tenha o Apple Developer Program ativo.
+# 4. iOS também exige o GoogleService-Info.plist: rode `flutterfire configure`
+#    marcando iOS e commite o arquivo antes do primeiro build.
+
+workflows:
+  android-apk:
+    name: Android (APK de teste)
+    max_build_duration: 30
+    environment:
+      flutter: stable
+      groups:
+        - sessao_dupla_secrets
+    scripts:
+      - name: Dependências
+        script: flutter pub get
+      - name: Análise estática
+        script: flutter analyze
+      - name: Build APK
+        script: |
+          flutter build apk --release \
+            --dart-define=TMDB_TOKEN=$TMDB_TOKEN
+    artifacts:
+      - build/app/outputs/**/*.apk
+
+  ios-testflight:
+    name: iOS (TestFlight)
+    max_build_duration: 60
+    integrations:
+      app_store_connect: sessao_dupla_asc
+    environment:
+      flutter: stable
+      xcode: latest
+      groups:
+        - sessao_dupla_secrets
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.sessaodupla.app
+    scripts:
+      - name: Dependências
+        script: flutter pub get
+      - name: CocoaPods
+        script: |
+          cd ios && pod install
+      - name: Build IPA
+        script: |
+          flutter build ipa --release \
+            --dart-define=TMDB_TOKEN=$TMDB_TOKEN \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
