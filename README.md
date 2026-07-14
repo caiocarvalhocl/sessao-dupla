@@ -89,9 +89,48 @@ família versionada em bloco. Nunca atualize um isolado.
 
 1. ~~Auth + pareamento por código~~ ✔
 2. ~~Watchlist em tempo real (3 estados) + busca TMDB + onde assistir~~ ✔
-3. Push notification (Cloud Function no evento de criação + FCM)
-4. Publicação: conta Apple Developer, pipeline Codemagic + TestFlight,
-   Play Console
+3. ~~Push notification (Cloud Function no evento de criação + FCM)~~ ✔
+4. ~~Login com Google, recuperação de senha, edição de perfil~~ ✔
+5. ~~Filtros por tipo e gênero, roleta, modo offline, erros da TMDB~~ ✔
+6. Publicação: conta Apple Developer (manual), pipeline Codemagic
+   (codemagic.yaml pronto) + TestFlight, Play Console
+
+## Push notifications
+
+O token FCM de cada aparelho fica em `users/{uid}.fcmToken`. A Cloud
+Function `notifyPartnerOnAdd` (functions/src/index.ts) dispara quando um
+item entra na watchlist e notifica o outro membro do casal.
+
+Deploy da função (uma vez, e a cada mudança em functions/):
+
+```
+cd functions && npm install && cd ..
+firebase deploy --only functions
+```
+
+Com o app aberto a mensagem vira SnackBar; em segundo plano o sistema
+mostra a notificação sozinho. Emulador precisa da imagem "Google Play"
+para receber push.
+
+## Login com Google
+
+Implementado via signInWithProvider do firebase_auth (sem pacote extra).
+Antes de funcionar, no Firebase Console:
+
+1. Authentication > Sign-in method > ativar o provedor Google.
+2. Project settings > seu app Android > adicionar a impressão digital
+   SHA-1. Para descobrir a sua: `cd android && ./gradlew signingReport`
+   (use a do build debug para desenvolvimento e a da keystore de release
+   antes de publicar).
+
+## Publicação (Codemagic)
+
+O arquivo codemagic.yaml define dois workflows: APK Android e IPA para o
+TestFlight. Pré-requisitos manuais listados no cabeçalho do próprio
+arquivo: conta Apple Developer Program (99 USD/ano), integração App Store
+Connect no Codemagic, grupo de variáveis com o TMDB_TOKEN, e o
+GoogleService-Info.plist do iOS gerado via `flutterfire configure`
+(ainda pendente neste repositório).
 
 ## Atribuições obrigatórias
 
