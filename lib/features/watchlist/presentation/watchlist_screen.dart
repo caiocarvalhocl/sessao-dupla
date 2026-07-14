@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,29 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   WatchStatus _filter = WatchStatus.toWatch;
   String? _mediaType; // null = tudo, 'movie' ou 'tv'
   int? _genreId; // null = todos os generos
+
+  void _spinRoulette() {
+    final snap = ref.read(watchlistProvider).value;
+    final pool = (snap?.items ?? const <WatchItem>[])
+        .where((item) => item.status == WatchStatus.toWatch)
+        .where(
+            (item) => _mediaType == null || item.mediaType == _mediaType)
+        .where(
+            (item) => _genreId == null || item.genreIds.contains(_genreId))
+        .toList();
+    if (pool.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nada na fila para sortear com esses filtros.'),
+        ),
+      );
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => _RouletteDialog(pool: pool),
+    );
+  }
 
   Widget _buildFilterChips(List<WatchItem> statusItems) {
     final genreNames = ref.watch(genresProvider).value ?? const <int, String>{};
@@ -84,7 +109,16 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
     final watchlist = ref.watch(watchlistProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Nossa lista')),
+      appBar: AppBar(
+        title: const Text('Nossa lista'),
+        actions: [
+          IconButton(
+            tooltip: 'O que ver hoje?',
+            onPressed: _spinRoulette,
+            icon: const Icon(Icons.casino_rounded),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.go('/search'),
         icon: const Icon(Icons.add_rounded),
@@ -316,6 +350,94 @@ class _WatchItemCard extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Sorteia um item da fila "Para ver". A segunda dor classica do casal
+/// depois de "esqueci o nome do filme": "nao sei, escolhe voce".
+class _RouletteDialog extends StatefulWidget {
+  const _RouletteDialog({required this.pool});
+  final List<WatchItem> pool;
+
+  @override
+  State<_RouletteDialog> createState() => _RouletteDialogState();
+}
+
+class _RouletteDialogState extends State<_RouletteDialog> {
+  final _random = Random();
+  late WatchItem _pick = widget.pool[_random.nextInt(widget.pool.length)];
+
+  void _again() {
+    if (widget.pool.length < 2) return;
+    setState(() {
+      WatchItem next;
+      do {
+        next = widget.pool[_random.nextInt(widget.pool.length)];
+      } while (next.docId == _pick.docId);
+      _pick = next;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final posterUrl = AppConfig.posterUrl(_pick.posterPath);
+
+    return AlertDialog(
+      title: const Text('Hoje vocês assistem...'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              width: 140,
+              height: 200,
+              child: posterUrl == null
+                  ? Container(
+                      color: scheme.surfaceContainerHighest,
+                      child: const Icon(Icons.movie_outlined, size: 40),
+                    )
+                  : CachedNetworkImage(imageUrl: posterUrl, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            _pick.title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              _pick.isMovie ? 'Filme' : 'Série',
+              if (_pick.year != null) _pick.year!,
+            ].join(' · '),
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: widget.pool.length < 2 ? null : _again,
+          icon: const Icon(Icons.casino_rounded),
+          label: const Text('Sortear de novo'),
+        ),
+        FilledButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            context.push('/details/${_pick.mediaType}/${_pick.tmdbId}');
+          },
+          child: const Text('Ver detalhes'),
+        ),
+      ],
     );
   }
 }
