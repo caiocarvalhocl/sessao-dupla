@@ -143,8 +143,11 @@ class DetailsScreen extends ConsumerWidget {
                                   posterPath: posterPath,
                                   year: year,
                                   addedBy: user.uid,
-                                  addedByName:
-                                      user.displayName ?? 'Alguém',
+                                  addedByName: (ref
+                                              .read(currentUserDocProvider)
+                                              .value?['name'] as String?) ??
+                                      user.displayName ??
+                                      'Alguém',
                                   genreIds: genreIds,
                                 ),
                               );

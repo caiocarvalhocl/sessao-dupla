@@ -54,13 +54,17 @@ class AuthRepository {
   }
 
   /// Atualiza o nome em todos os lugares que o exibem: perfil do Auth,
-  /// documento users/{uid} e o mapa memberNames do casal (se pareado).
+  /// documento users/{uid}, o mapa memberNames do casal (se pareado) e,
+  /// retroativamente, o addedByName de cada item que essa pessoa já
+  /// adicionou na watchlist (o nome é denormalizado ali por performance,
+  /// então uma edição de nome precisa ser propagada para trás).
   Future<void> updateName({
     required String uid,
     required String name,
     String? coupleId,
   }) async {
     await _auth.currentUser?.updateDisplayName(name);
+
     final batch = _firestore.batch();
     batch.update(_firestore.collection('users').doc(uid), {'name': name});
     if (coupleId != null) {
@@ -68,6 +72,16 @@ class AuthRepository {
         _firestore.collection('couples').doc(coupleId),
         {'memberNames.$uid': name},
       );
+
+      final itemsToFix = await _firestore
+          .collection('couples')
+          .doc(coupleId)
+          .collection('watchlist')
+          .where('addedBy', isEqualTo: uid)
+          .get();
+      for (final doc in itemsToFix.docs) {
+        batch.update(doc.reference, {'addedByName': name});
+      }
     }
     await batch.commit();
     await _auth.currentUser?.reload();

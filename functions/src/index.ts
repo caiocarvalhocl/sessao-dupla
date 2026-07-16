@@ -1,4 +1,5 @@
 import {onDocumentCreated} from "firebase-functions/v2/firestore";
+import {logger} from "firebase-functions/v2";
 import {initializeApp} from "firebase-admin/app";
 import {getFirestore} from "firebase-admin/firestore";
 import {getMessaging} from "firebase-admin/messaging";
@@ -19,25 +20,61 @@ export const notifyPartnerOnAdd = onDocumentCreated(
     region: "southamerica-east1",
   },
   async (event) => {
+    const {coupleId, itemId} = event.params;
     const item = event.data?.data();
-    if (!item) return;
+    if (!item) {
+      logger.warn("Evento sem dados", {coupleId, itemId});
+      return;
+    }
+    logger.info("Item criado", {coupleId, itemId, title: item.title, addedBy: item.addedBy});
 
     const db = getFirestore();
-    const couple = await db.doc(`couples/${event.params.coupleId}`).get();
+    const couple = await db.doc(`couples/${coupleId}`).get();
+    if (!couple.exists) {
+      logger.error("Documento do casal não existe", {coupleId});
+      return;
+    }
+
     const members: string[] = couple.get("members") ?? [];
+    logger.info("Membros do casal", {coupleId, members});
     const partnerId = members.find((member) => member !== item.addedBy);
-    if (!partnerId) return; // casal ainda sem o segundo membro
+    if (!partnerId) {
+      logger.info("Casal ainda sem o segundo membro, nada para notificar", {
+        coupleId,
+      });
+      return;
+    }
 
     const partner = await db.doc(`users/${partnerId}`).get();
     const token: string | undefined = partner.get("fcmToken");
-    if (!token) return; // parceiro nunca abriu o app com push permitido
+    if (!token) {
+      logger.warn("Parceiro sem fcmToken salvo, push não pode ser enviado", {
+        partnerId,
+      });
+      return;
+    }
 
-    await getMessaging().send({
-      token,
-      notification: {
-        title: "Sessão Dupla",
-        body: `${item.addedByName} adicionou "${item.title}" à lista de vocês`,
-      },
-    });
+    // Itens antigos podem ter sido salvos com addedByName vazio (corrida
+    // entre o cadastro e o updateDisplayName). Busca no Firestore como
+    // fallback.
+    let adderName: string = item.addedByName || "";
+    if (!adderName) {
+      const adder = await db.doc(`users/${item.addedBy}`).get();
+      adderName = adder.get("name") || "Seu par";
+    }
+
+    logger.info("Enviando push", {partnerId, tokenPrefix: token.slice(0, 12)});
+    try {
+      const response = await getMessaging().send({
+        token,
+        notification: {
+          title: "Sessão Dupla",
+          body: `${adderName} adicionou "${item.title}" à lista de vocês`,
+        },
+      });
+      logger.info("Push enviado com sucesso", {partnerId, response});
+    } catch (error) {
+      logger.error("FCM recusou o envio", {partnerId, error: String(error)});
+    }
   },
 );
