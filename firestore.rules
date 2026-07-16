@@ -7,11 +7,16 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Mapeamento codigo de convite -> casal. Qualquer usuario logado pode
-    // LER (e assim localizar o casal pelo codigo), mas o conteudo nao expoe
-    // nada alem do coupleId.
+    // Mapeamento codigo de convite -> casal.
+    //
+    // `get` (buscar UM documento pelo codigo exato) e permitido a qualquer
+    // usuario logado: e assim que o parceiro localiza o casal no joinCouple.
+    // `list` e proibido de proposito: com `allow read` (que engloba list),
+    // qualquer usuario autenticado poderia baixar a colecao INTEIRA e
+    // colher todos os codigos de convite validos de todos os casais.
     match /inviteCodes/{code} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
+      allow list: if false;
       allow create: if request.auth != null
         && request.resource.data.coupleId is string;
     }
@@ -21,13 +26,17 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.members == [request.auth.uid];
 
-      // Ler: membros, OU qualquer usuário logado enquanto o casal ainda
-      // tiver vaga (necessário para checar vaga antes de entrar via
-      // código de convite, no CoupleRepository.joinCouple).
-      allow read: if request.auth != null && (
+      // Buscar UM casal pelo id: membros sempre; nao-membros apenas
+      // enquanto houver vaga (checagem de vaga antes do join). Depois que
+      // o casal completa, so os dois leem.
+      allow get: if request.auth != null && (
         request.auth.uid in resource.data.members
         || resource.data.members.size() < 2
       );
+
+      // Consultas na colecao inteira: nunca. O app so acessa casais por
+      // id direto (vindo do doc do usuario ou do codigo de convite).
+      allow list: if false;
 
       // Atualizar: um membro atual, OU alguem entrando via convite
       // (adiciona apenas a si mesmo, casal ainda com vaga).
