@@ -25,7 +25,7 @@ class SessaoDuplaApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
 
     return MaterialApp.router(
-      title: 'Sessao Dupla',
+      title: 'Sessão Dupla',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
