@@ -36,5 +36,18 @@ dev_dependencies:
 
   flutter_lints: ^6.0.0
 
+  # Gera os icones de launcher (Android + iOS) a partir de assets/icon.
+  # Rode apos qualquer mudanca no icone: dart run flutter_launcher_icons
+  flutter_launcher_icons: ^0.14.3
+
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+  ios: true
+  # App Store rejeita icone com canal alpha; o pacote remove na geracao.
+  remove_alpha_ios: true
+  android: true
+  adaptive_icon_background: "#100D12"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
