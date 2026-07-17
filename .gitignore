@@ -58,3 +58,6 @@ app.*.map.json
 # Cloud Functions
 functions/node_modules/
 functions/lib/
+
+# Firebase CLI (cache local de deploy)
+.firebase/
