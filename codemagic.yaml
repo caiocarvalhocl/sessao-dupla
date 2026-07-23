@@ -47,6 +47,9 @@ workflows:
         - sessao_dupla_secrets
       vars:
         BUNDLE_ID: "com.sessaodupla.app"
+        # Id numerico do app no App Store Connect (aparece na URL do app
+        # e no log: "Found 1 App ... Id: 6793750940").
+        APP_APPLE_ID: 6793750940
       # Sem o bloco ios_signing de proposito: ele configura a assinatura
       # AUTOMATICA (gerida pela UI do Codemagic), e misturar isso com os
       # comandos explicitos abaixo e uma causa documentada do erro
@@ -78,9 +81,20 @@ workflows:
       - name: CocoaPods
         script: |
           find . -name "Podfile" -execdir pod install \;
+      - name: Calcular o build number (maior que o último enviado)
+        # A Apple recusa reenvio com o mesmo CFBundleVersion. Em vez de
+        # editar o pubspec a cada build, pergunta ao App Store Connect qual
+        # foi o ultimo numero e usa o proximo.
+        script: |
+          set -e
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_APPLE_ID")
+          NEXT=$((LATEST + 1))
+          echo "Último build no TestFlight: $LATEST -> enviando como $NEXT"
+          echo "NEXT_BUILD_NUMBER=$NEXT" >> $CM_ENV
       - name: Build IPA
         script: |
           flutter build ipa --release \
+            --build-number=$NEXT_BUILD_NUMBER \
             --dart-define=TMDB_TOKEN=$TMDB_TOKEN \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
@@ -88,3 +102,4 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
+        submit_to_testflight: true
