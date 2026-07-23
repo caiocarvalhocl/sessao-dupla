@@ -5,6 +5,13 @@
 # 2. Crie o grupo de variáveis "sessao_dupla_secrets" com TMDB_TOKEN.
 # 3. Para iOS: crie a integração App Store Connect (chave de API da Apple)
 #    com o nome "sessao_dupla_asc" e tenha o Apple Developer Program ativo.
+# 3b. Para iOS: adicione ao grupo "sessao_dupla_secrets" a variável
+#    CERTIFICATE_PRIVATE_KEY (marcada como Secret) com uma chave RSA
+#    privada em formato PEM. Gere com:
+#        ssh-keygen -t rsa -b 2048 -m PEM -f cert_key -q -N ""
+#    e cole o conteúdo INTEIRO do arquivo cert_key (com as linhas BEGIN/END).
+#    A chave de API autentica na Apple; esta chave privada é o que permite
+#    CRIAR o certificado de distribuição. NÃO commite o arquivo cert_key.
 # 4. iOS também exige o GoogleService-Info.plist: rode `flutterfire configure`
 #    marcando iOS e commite o arquivo antes do primeiro build.
 
@@ -62,6 +69,7 @@ workflows:
         script: |
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
             --type IOS_APP_STORE \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
             --create
       - name: Instalar os certificados no keychain
         script: keychain add-certificates
