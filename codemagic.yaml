@@ -38,17 +38,38 @@ workflows:
       xcode: latest
       groups:
         - sessao_dupla_secrets
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.sessaodupla.app
+      vars:
+        BUNDLE_ID: "com.sessaodupla.app"
+      # Sem o bloco ios_signing de proposito: ele configura a assinatura
+      # AUTOMATICA (gerida pela UI do Codemagic), e misturar isso com os
+      # comandos explicitos abaixo e uma causa documentada do erro
+      # "No matching profiles found".
     scripts:
       - name: Dependências
         script: flutter pub get
-      - name: Configurar assinatura do Xcode (busca/cria certificado e perfil na Apple)
+      - name: Gerar configuração nativa do iOS (cria o Podfile)
+        # O Podfile nao existe no repositorio: ele e gerado pelo flutter na
+        # primeira build de iOS, que nunca aconteceu (projeto so foi
+        # buildado no Windows). Sem este passo, o pod install falha com
+        # "No Podfile found".
+        script: flutter build ios --config-only --release --no-codesign
+      - name: Inicializar keychain
+        script: keychain initialize
+      - name: Buscar (ou CRIAR) certificado e perfil na Apple
+        # --create e a diferenca: se nao existir certificado de
+        # distribuicao nem perfil App Store para este bundle id, ele cria
+        # em vez de so procurar e falhar.
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: Instalar os certificados no keychain
+        script: keychain add-certificates
+      - name: Aplicar os perfis ao projeto Xcode
         script: xcode-project use-profiles
       - name: CocoaPods
         script: |
-          cd ios && pod install
+          find . -name "Podfile" -execdir pod install \;
       - name: Build IPA
         script: |
           flutter build ipa --release \
