@@ -44,6 +44,8 @@ workflows:
     scripts:
       - name: Dependências
         script: flutter pub get
+      - name: Configurar assinatura do Xcode (busca/cria certificado e perfil na Apple)
+        script: xcode-project use-profiles
       - name: CocoaPods
         script: |
           cd ios && pod install
