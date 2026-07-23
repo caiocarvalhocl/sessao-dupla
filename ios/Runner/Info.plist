@@ -71,5 +71,12 @@
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
+	<!-- Export compliance: o app nao implementa criptografia propria,
+	     usa apenas HTTPS/TLS padrao do sistema (Firebase e TMDB), o que
+	     se enquadra na isencao. Declarar aqui evita o estado
+	     "Missing Compliance" no TestFlight, que bloqueia a distribuicao
+	     para os testadores ate ser respondido manualmente. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
