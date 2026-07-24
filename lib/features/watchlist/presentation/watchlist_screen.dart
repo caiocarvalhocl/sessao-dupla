@@ -487,7 +487,7 @@ class _EmptyState extends StatelessWidget {
     final (icon, message) = switch (filter) {
       WatchStatus.toWatch => (
           Icons.theaters_outlined,
-          'A lista de vocês começa aqui.\nViu algo num reel? Adiciona antes de esquecer.',
+          'A lista de vocês começa aqui.\nAchou um filme interessante? Adiciona antes de esquecer.',
         ),
       WatchStatus.unfinished => (
           Icons.pause_circle_outline_rounded,

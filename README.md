@@ -1,9 +1,8 @@
 # Sessão Dupla
 
-Watchlist compartilhada para casais. Viu um corte de filme num reel e esqueceu
-o nome antes de anotar? O Sessão Dupla resolve isso: busca o título na TMDB,
-salva na lista dos dois em tempo real e mostra em quais plataformas de
-streaming ele está disponível no Brasil.
+Watchlist compartilhada para casais. Busca o título na TMDB, salva na lista
+dos dois em tempo real e mostra em quais plataformas de streaming ele está
+disponível no Brasil.
 
 ## Stack
 
