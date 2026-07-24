@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../notifications/data/push_repository.dart';
 import '../data/auth_repository.dart';
 import '../data/couple_repository.dart';
 
@@ -55,6 +56,19 @@ class AuthController extends Notifier<AsyncValue<void>> {
     }
   }
 
+  /// Sair da conta passa por aqui, e nao direto pelo repositorio, porque
+  /// duas coisas precisam acontecer em ordem: primeiro apagar o registro
+  /// deste aparelho (que exige o uid, ainda disponivel), depois encerrar a
+  /// sessao. Invertido, o delete bateria na regra do Firestore e falharia
+  /// em silencio, e o celular continuaria recebendo push do casal.
+  Future<void> signOut() async {
+    final uid = ref.read(authStateProvider).value?.uid;
+    if (uid != null) {
+      await ref.read(pushRepositoryProvider).removeCurrentDevice(uid);
+    }
+    await ref.read(authRepositoryProvider).signOut();
+  }
+
   Future<bool> resetPassword(String email) => _run(
         () => ref.read(authRepositoryProvider).sendPasswordReset(email),
       );
@@ -77,11 +91,24 @@ class AuthController extends Notifier<AsyncValue<void>> {
   String _readable(FirebaseAuthException error) => switch (error.code) {
         'invalid-credential' ||
         'wrong-password' ||
-        'user-not-found' =>
+        'user-not-found' ||
+        'invalid-login-credentials' =>
           'Email ou senha incorretos.',
         'email-already-in-use' => 'Esse email já tem conta. Tente entrar.',
         'weak-password' => 'Senha fraca: use pelo menos 6 caracteres.',
         'invalid-email' => 'Esse email não parece válido.',
+        'missing-password' => 'Digite a senha.',
+        'user-disabled' =>
+          'Essa conta foi desativada. Fale com o suporte do app.',
+        // Acontece quando o provedor (email/senha ou Google) esta desligado
+        // no console do Firebase Auth. Erro de configuracao, nao do usuario,
+        // mas sem esta linha ele aparecia como codigo cru na tela.
+        'operation-not-allowed' =>
+          'Esse jeito de entrar está desativado no momento.',
+        'requires-recent-login' =>
+          'Por segurança, entre de novo antes de fazer essa alteração.',
+        'network-request-failed' =>
+          'Sem conexão com a internet. Verifique a rede e tente de novo.',
         'too-many-requests' =>
           'Muitas tentativas seguidas. Espere um pouco e tente de novo.',
         'account-exists-with-different-credential' =>

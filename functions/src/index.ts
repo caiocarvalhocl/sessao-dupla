@@ -1,7 +1,11 @@
 import {onDocumentCreated} from "firebase-functions/v2/firestore";
 import {logger} from "firebase-functions/v2";
 import {initializeApp} from "firebase-admin/app";
-import {getFirestore} from "firebase-admin/firestore";
+import {
+  getFirestore,
+  DocumentReference,
+  QueryDocumentSnapshot,
+} from "firebase-admin/firestore";
 import {GoogleAuth} from "google-auth-library";
 
 initializeApp();
@@ -96,13 +100,34 @@ export const notifyPartnerOnAdd = onDocumentCreated(
       return;
     }
 
-    const partner = await db.doc(`users/${partnerId}`).get();
-    const token: string | undefined = partner.get("fcmToken");
-    if (!token) {
-      logger.warn("Parceiro sem fcmToken salvo, push não pode ser enviado", {
+    // Um usuario pode ter varios aparelhos (celular pessoal, celular de
+    // trabalho, iPhone de teste). A subcolecao devices guarda um documento
+    // por aparelho; users/{uid}.fcmToken e o modelo antigo, de token unico,
+    // que sobrevivia apenas ao ultimo aparelho que abriu o app e por isso
+    // fazia a notificacao parecer intermitente. O caminho antigo continua
+    // como reserva enquanto houver instalacao sem atualizar.
+    const devices = await db.collection(`users/${partnerId}/devices`).get();
+    type Target = {token: string; ref?: DocumentReference};
+    let targets: Target[] = devices.docs
+      .map((doc: QueryDocumentSnapshot): Target => ({
+        token: doc.get("token") as string,
+        ref: doc.ref,
+      }))
+      .filter((target: Target) => Boolean(target.token));
+
+    if (targets.length === 0) {
+      const partner = await db.doc(`users/${partnerId}`).get();
+      const legacyToken: string | undefined = partner.get("fcmToken");
+      if (!legacyToken) {
+        logger.warn("Parceiro sem aparelho registrado, nada a enviar", {
+          partnerId,
+        });
+        return;
+      }
+      logger.info("Usando o token antigo (sem subcolecao devices)", {
         partnerId,
       });
-      return;
+      targets = [{token: legacyToken}];
     }
 
     // Itens antigos podem ter sido salvos com addedByName vazio (corrida
@@ -114,56 +139,73 @@ export const notifyPartnerOnAdd = onDocumentCreated(
       adderName = adder.get("name") || "Seu par";
     }
 
-    logger.info("Enviando push", {partnerId, tokenPrefix: token.slice(0, 12)});
-    try {
-      const result = await sendFcmMessage({
-        token,
-        notification: {
-          title: "Sessão Dupla",
-          body: `${adderName} adicionou "${item.title}" à lista de vocês`,
-        },
-        // Sem prioridade alta o Android segura a entrega enquanto o
-        // aparelho está em doze mode, que é o estado normal de um celular
-        // parado no bolso: exatamente quando a notificação importa.
-        android: {
-          priority: "high",
-        },
-        // Reativado depois que a chave de autenticacao APNs (.p8) foi
-        // cadastrada no Firebase. Enquanto ela faltava, a presenca deste
-        // bloco fazia o FCM v1 recusar QUALQUER envio com
-        // THIRD_PARTY_AUTH_ERROR, inclusive para destinos Android. Se esse
-        // erro voltar a aparecer no log, a primeira suspeita e a chave ter
-        // sido removida ou revogada, nao o codigo.
-        apns: {
-          headers: {"apns-priority": "10"},
-          payload: {aps: {sound: "default"}},
-        },
-      });
+    const notification = {
+      title: "Sessão Dupla",
+      body: `${adderName} adicionou "${item.title}" à lista de vocês`,
+    };
 
-      if (result.ok) {
-        logger.info("Push enviado com sucesso", {partnerId, status: result.status});
-        return;
-      }
+    logger.info("Enviando push", {partnerId, devices: targets.length});
 
-      // Token de aparelho desinstalado/reinstalado. A API v1 devolve 404
-      // com errorCode UNREGISTERED no corpo. Limpar evita que a função
-      // continue tentando entregar num destino morto para sempre.
-      if (result.status === 404 && result.body.includes("UNREGISTERED")) {
-        logger.warn("Token inválido, removendo de users/{uid}", {partnerId});
-        await db.doc(`users/${partnerId}`).update({fcmToken: null});
-        return;
-      }
+    // allSettled e nao all: um aparelho com token morto nao pode impedir a
+    // entrega nos outros.
+    await Promise.allSettled(
+      targets.map(async (target) => {
+        const prefix = target.token.slice(0, 12);
+        try {
+          const result = await sendFcmMessage({
+            token: target.token,
+            notification,
+            // Sem prioridade alta o Android segura a entrega enquanto o
+            // aparelho está em doze mode, que é o estado normal de um
+            // celular parado no bolso: exatamente quando a notificação
+            // importa.
+            android: {priority: "high"},
+            // Exige a chave de autenticacao APNs cadastrada no Firebase,
+            // e ela precisa cobrir Sandbox E Producao: chave restrita a
+            // Sandbox faz a Apple recusar builds de TestFlight com 403
+            // BadEnvironmentKeyInToken, mascarado pelo FCM como
+            // THIRD_PARTY_AUTH_ERROR.
+            apns: {
+              headers: {"apns-priority": "10"},
+              payload: {aps: {sound: "default"}},
+            },
+          });
 
-      logger.error("FCM recusou o envio", {
-        partnerId,
-        status: result.status,
-        body: result.body,
-      });
-    } catch (error) {
-      logger.error("Falha ao chamar a API do FCM", {
-        partnerId,
-        error: String(error),
-      });
-    }
+          if (result.ok) {
+            logger.info("Push enviado com sucesso", {partnerId, prefix});
+            return;
+          }
+
+          // Aparelho que desinstalou ou reinstalou o app. Apagar evita que
+          // a função continue tentando entregar num destino morto para
+          // sempre.
+          if (result.status === 404 && result.body.includes("UNREGISTERED")) {
+            logger.warn("Token inválido, removendo o aparelho", {
+              partnerId,
+              prefix,
+            });
+            if (target.ref) {
+              await target.ref.delete();
+            } else {
+              await db.doc(`users/${partnerId}`).update({fcmToken: null});
+            }
+            return;
+          }
+
+          logger.error("FCM recusou o envio", {
+            partnerId,
+            prefix,
+            status: result.status,
+            body: result.body,
+          });
+        } catch (error) {
+          logger.error("Falha ao chamar a API do FCM", {
+            partnerId,
+            prefix,
+            error: String(error),
+          });
+        }
+      }),
+    );
   },
 );

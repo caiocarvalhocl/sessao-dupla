@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/auth_repository.dart';
 import 'auth_controller.dart';
 
 /// Depois do login, cada um dos dois escolhe: criar o espaco do casal (gera
@@ -60,7 +59,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         actions: [
           IconButton(
             tooltip: 'Sair',
-            onPressed: () => ref.read(authRepositoryProvider).signOut(),
+            onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
             icon: const Icon(Icons.logout_rounded),
           ),
         ],

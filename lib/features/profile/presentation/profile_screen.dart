@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/firebase_providers.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../notifications/data/push_repository.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -248,7 +249,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
-            onPressed: () => ref.read(authRepositoryProvider).signOut(),
+            onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
             icon: const Icon(Icons.logout_rounded),
             label: const Text('Sair da conta'),
           ),

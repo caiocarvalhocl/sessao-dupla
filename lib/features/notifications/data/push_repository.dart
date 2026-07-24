@@ -101,24 +101,87 @@ class PushRepository {
   /// `set` com merge em vez de `update`: se o documento espelho ainda nao
   /// existir (conta antiga, criacao interrompida), o update lanca
   /// not-found e o token some sem ninguem perceber.
-  /// `apnsReady` e `platform` nao sao usados pela Cloud Function: existem
-  /// para diagnostico remoto. Num aparelho distribuido por TestFlight nao
-  /// ha logcat nem console, entao a unica forma de saber por que o push nao
-  /// chegou e olhar users/{uid} no Firestore.
-  Future<void> saveToken(String uid, String token, {bool apnsReady = true}) =>
-      _firestore.collection('users').doc(uid).set(
-        {
-          'fcmToken': token,
-          'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
-          'pushPlatform': kIsWeb
-              ? 'web'
-              : Platform.isIOS
-                  ? 'ios'
-                  : 'android',
-          'apnsReady': apnsReady,
-        },
-        SetOptions(merge: true),
-      );
+  /// Id do documento do aparelho. Uso o proprio token porque ele ja e
+  /// unico por instalacao e nao exige guardar nada no disco do aparelho
+  /// (nenhuma dependencia nova, nenhum id sobrevivendo a desinstalacao).
+  /// O preco e que uma rotacao de token cria um documento novo e deixa o
+  /// antigo para tras; isso se resolve sozinho, porque o FCM responde
+  /// UNREGISTERED para o token velho e a Cloud Function apaga o documento
+  /// na primeira tentativa de envio. O alfabeto do token e base64url, que
+  /// nao inclui barra, mas a troca abaixo fica como cinto de seguranca:
+  /// barra em id de documento quebraria o caminho da colecao.
+  static String deviceIdFor(String token) => token.replaceAll('/', '_');
+
+  static String get _platform => kIsWeb
+      ? 'web'
+      : Platform.isIOS
+          ? 'ios'
+          : 'android';
+
+  /// Grava o aparelho em users/{uid}/devices/{deviceId}.
+  ///
+  /// O campo antigo users/{uid}.fcmToken continua sendo escrito por
+  /// enquanto: enquanto existir gente com a versao anterior instalada, a
+  /// Cloud Function precisa do caminho antigo como reserva. Pode sair
+  /// depois que todo mundo atualizar.
+  ///
+  /// `apnsReady` e `platform` nao servem para o envio, servem para
+  /// diagnostico: num aparelho distribuido por TestFlight nao ha logcat
+  /// nem console, entao a unica forma de saber por que o push nao chegou e
+  /// ler esses campos no Firestore.
+  Future<void> saveToken(String uid, String token, {bool apnsReady = true}) async {
+    final user = _firestore.collection('users').doc(uid);
+    final batch = _firestore.batch();
+
+    batch.set(
+      user.collection('devices').doc(deviceIdFor(token)),
+      {
+        'token': token,
+        'platform': _platform,
+        'apnsReady': apnsReady,
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    batch.set(
+      user,
+      {
+        'fcmToken': token,
+        'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+        'pushPlatform': _platform,
+        'apnsReady': apnsReady,
+      },
+      SetOptions(merge: true),
+    );
+
+    await batch.commit();
+  }
+
+  /// Apaga o registro DESTE aparelho no logout. Sem isso, o celular
+  /// continuaria recebendo as notificacoes do casal depois que a pessoa
+  /// saiu da conta nele, que e um vazamento pequeno mas real, e o tipo de
+  /// coisa que aparece justamente quando um dos dois empresta o celular.
+  Future<void> removeCurrentDevice(String uid) async {
+    final String? token;
+    try {
+      token = await _messaging.getToken();
+    } catch (error) {
+      debugPrint('getToken no logout falhou (ignorado): $error');
+      return;
+    }
+    if (token == null) return;
+    try {
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('devices')
+          .doc(deviceIdFor(token))
+          .delete();
+    } catch (error) {
+      debugPrint('Nao consegui apagar o aparelho no logout: $error');
+    }
+  }
 
   Stream<String> get onTokenRefresh => _messaging.onTokenRefresh;
 }
