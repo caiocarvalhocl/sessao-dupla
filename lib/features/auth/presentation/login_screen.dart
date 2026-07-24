@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/validators.dart';
 import 'auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -16,6 +17,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordConfirmation = TextEditingController();
   bool _isSignUp = false;
   bool _obscure = true;
 
@@ -24,6 +26,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _passwordConfirmation.dispose();
     super.dispose();
   }
 
@@ -74,6 +77,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             : ref.read(authControllerProvider).error.toString()),
       ),
     );
+  }
+
+  /// Alterna entre entrar e criar conta, preservando o que ja foi digitado
+  /// em email e senha: trocar de modo depois de errar a senha e comum, e
+  /// obrigar a redigitar tudo irrita. So a confirmacao e limpa, porque ela
+  /// nem existe no modo de entrar. Nao chamo `_formKey.currentState.reset()`
+  /// aqui de proposito: alem dos erros, ele apagaria os valores dos campos.
+  void _toggleMode() {
+    setState(() {
+      _isSignUp = !_isSignUp;
+      _passwordConfirmation.clear();
+    });
   }
 
   Future<void> _submit() async {
@@ -135,10 +150,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textInputAction: TextInputAction.next,
                         decoration:
                             const InputDecoration(hintText: 'Seu nome'),
-                        validator: (value) =>
-                            (value == null || value.trim().isEmpty)
-                                ? 'Como podemos te chamar?'
-                                : null,
+                        textCapitalization: TextCapitalization.words,
+                        validator: Validators.name,
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -147,10 +160,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(hintText: 'Email'),
-                      validator: (value) =>
-                          (value == null || !value.contains('@'))
-                              ? 'Digite um email válido'
-                              : null,
+                      autocorrect: false,
+                      autofillHints: const [AutofillHints.email],
+                      validator: Validators.email,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -167,11 +179,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               : Icons.visibility_rounded),
                         ),
                       ),
-                      validator: (value) =>
-                          (value == null || value.length < 6)
-                              ? 'Pelo menos 6 caracteres'
-                              : null,
+                      validator: Validators.password,
                     ),
+                    if (_isSignUp) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _passwordConfirmation,
+                        obscureText: _obscure,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          hintText: 'Repita a senha',
+                        ),
+                        validator: (value) => Validators.passwordConfirmation(
+                          value,
+                          _password.text,
+                        ),
+                      ),
+                    ],
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
@@ -215,7 +239,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     TextButton(
                       onPressed: isLoading
                           ? null
-                          : () => setState(() => _isSignUp = !_isSignUp),
+                          : _toggleMode,
                       child: Text(
                         _isSignUp
                             ? 'Já tenho conta, quero entrar'

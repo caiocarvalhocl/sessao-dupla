@@ -26,6 +26,16 @@ class AppConfig {
   static const googleServerClientId =
       '1030018755776-of8uhploqkajvcuvusg1qkb7k3d8uksa.apps.googleusercontent.com';
 
+  /// Client ID do tipo "iOS" do mesmo projeto (igual ao `iosClientId` em
+  /// firebase_options.dart). O google_sign_in no iOS exige esse valor: ou
+  /// via `GIDClientID` no Info.plist, ou passado no `initialize`. Passamos
+  /// no codigo tambem porque a falha, quando falta, e uma
+  /// PlatformException opaca ("No active configuration") em tempo de
+  /// execucao, sem nenhum aviso em tempo de compilacao. Tambem nao e
+  /// segredo: vai compilado no app de qualquer forma.
+  static const googleIosClientId =
+      '1030018755776-jhs1q5bgtr35s2jc2rjc2qcrukojq8gu.apps.googleusercontent.com';
+
   static String? posterUrl(String? path) =>
       path == null || path.isEmpty ? null : '$tmdbImageBaseUrl$path';
 }

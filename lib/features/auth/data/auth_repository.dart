@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -12,16 +14,28 @@ class AuthRepository {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
 
+  /// Email digitado em celular chega com espaco no fim (autocompletar) e
+  /// com maiusculas aleatorias (teclado capitaliza a primeira letra). O
+  /// Firebase trata `Caio@x.com` e `caio@x.com` como a MESMA conta no
+  /// login, mas o espaco produz `invalid-email`, erro que o usuario le
+  /// como "meu email nao vale". Normalizar aqui, no unico ponto por onde
+  /// todo mundo passa, evita ter que lembrar disso em cada tela.
+  static String normalizeEmail(String email) => email.trim().toLowerCase();
+
   Future<void> signIn({required String email, required String password}) =>
-      _auth.signInWithEmailAndPassword(email: email, password: password);
+      _auth.signInWithEmailAndPassword(
+        email: normalizeEmail(email),
+        password: password,
+      );
 
   Future<void> signUp({
     required String name,
     required String email,
     required String password,
   }) async {
+    final cleanEmail = normalizeEmail(email);
     final credential = await _auth.createUserWithEmailAndPassword(
-      email: email,
+      email: cleanEmail,
       password: password,
     );
     final user = credential.user!;
@@ -34,7 +48,7 @@ class AuthRepository {
     // o token de push (FCM) do aparelho.
     await _firestore.collection('users').doc(user.uid).set({
       'name': name,
-      'email': email,
+      'email': cleanEmail,
       'coupleId': null,
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -128,7 +142,7 @@ class AuthRepository {
   }
 
   Future<void> sendPasswordReset(String email) =>
-      _auth.sendPasswordResetEmail(email: email);
+      _auth.sendPasswordResetEmail(email: normalizeEmail(email));
 
   Future<void> signOut() async {
     if (!kIsWeb) {
@@ -156,6 +170,9 @@ final authRepositoryProvider = Provider<AuthRepository>(
 Future<void> initGoogleSignIn() async {
   if (kIsWeb) return;
   await GoogleSignIn.instance.initialize(
+    // No iOS o plugin exige o client id da plataforma; no Android ele e
+    // ignorado, porque quem manda la e o SHA-1 cadastrado no Firebase.
+    clientId: Platform.isIOS ? AppConfig.googleIosClientId : null,
     serverClientId: AppConfig.googleServerClientId,
   );
 }

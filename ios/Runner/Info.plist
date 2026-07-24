@@ -76,6 +76,27 @@
 	     se enquadra na isencao. Declarar aqui evita o estado
 	     "Missing Compliance" no TestFlight, que bloqueia a distribuicao
 	     para os testadores ate ser respondido manualmente. -->
+	<!-- Login com Google no iOS.
+	     GIDClientID: client id do tipo iOS do projeto Firebase (mesmo valor
+	     de iosClientId em firebase_options.dart). Sem ele o plugin lanca
+	     PlatformException "No active configuration".
+	     CFBundleURLTypes: o Google devolve o resultado do login abrindo uma
+	     URL de volta no app; sem o esquema registrado aqui, o retorno se
+	     perde e o login trava mesmo com o client id correto. O esquema e o
+	     client id com os segmentos invertidos (REVERSED_CLIENT_ID). -->
+	<key>GIDClientID</key>
+	<string>1030018755776-jhs1q5bgtr35s2jc2rjc2qcrukojq8gu.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.1030018755776-jhs1q5bgtr35s2jc2rjc2qcrukojq8gu</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>
