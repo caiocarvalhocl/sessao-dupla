@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/firebase_providers.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../notifications/data/push_repository.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -54,21 +55,37 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authStateProvider).value;
-    final userDoc = ref.watch(currentUserDocProvider).value;
+    final push = ref.watch(pushSetupProvider);
     final couple = ref.watch(coupleDocProvider).value;
     final scheme = Theme.of(context).colorScheme;
 
-    // O doc reage na hora a edicoes; o displayName do Auth pode demorar
-    // um ciclo para refletir.
-    final name =
-        (userDoc?['name'] as String?) ?? user?.displayName ?? 'Você';
-    final members = (couple?['members'] as List?)?.length ?? 1;
+    // O documento users/{uid} reage na hora a edicoes; o displayName do
+    // Auth pode demorar um ciclo para refletir.
+    final name = ref.watch(currentUserNameProvider) ?? 'Você';
+    final memberIds =
+        (couple?['members'] as List?)?.cast<String>() ?? const <String>[];
+    final members = memberIds.isEmpty ? 1 : memberIds.length;
     final memberNames =
         (couple?['memberNames'] as Map?)?.cast<String, dynamic>() ?? {};
-    final partnerName = memberNames.entries
-        .where((entry) => entry.key != user?.uid)
-        .map((entry) => entry.value as String)
-        .firstOrNull;
+
+    // O nome do parceiro sai de memberNames porque as regras do Firestore
+    // impedem ler users/{uid} de outra pessoa. Se ele foi gravado como
+    // placeholder no pareamento, tratamos como ausente: o aparelho do
+    // parceiro reescreve a entrada dele sozinho na proxima abertura
+    // (memberNameSyncProvider).
+    final partnerId = memberIds.where((id) => id != user?.uid).firstOrNull;
+    final rawPartnerName = partnerId == null
+        ? memberNames.entries
+            .where((entry) => entry.key != user?.uid)
+            .map((entry) => entry.value as String?)
+            .firstOrNull
+        : memberNames[partnerId] as String?;
+    final partnerName = (rawPartnerName == null ||
+            rawPartnerName.trim().isEmpty ||
+            rawPartnerName.trim().toLowerCase() == 'alguém' ||
+            rawPartnerName.trim().toLowerCase() == 'alguem')
+        ? null
+        : rawPartnerName.trim();
     final inviteCode = couple?['inviteCode'] as String? ?? '...';
 
     return Scaffold(
@@ -136,8 +153,11 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (members >= 2 && partnerName != null)
-                    Text('Conectado com $partnerName. A lista é de vocês dois.')
+                  if (members >= 2)
+                    Text(partnerName != null
+                        ? 'Conectado com $partnerName. A lista é de vocês dois.'
+                        : 'Vocês dois já estão conectados. Assim que seu par '
+                            'abrir o app, o nome dele aparece aqui.')
                   else ...[
                     const Text(
                         'Ainda esperando seu par. Mande o código abaixo:'),
@@ -178,6 +198,10 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          _NotificationsCard(state: push, onRetry: () {
+            ref.invalidate(pushSetupProvider);
+          }),
+          const SizedBox(height: 16),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -192,7 +216,8 @@ class ProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   Text(
                     'Sessão Dupla é a watchlist compartilhada de vocês dois: '
-                    'viu algo num reel, salva antes de esquecer.',
+                    'salve filmes e séries que quiserem assistir, acompanhem '
+                    'o que já viram e decidam juntos o próximo.',
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
@@ -228,6 +253,105 @@ class ProfileScreen extends ConsumerWidget {
             label: const Text('Sair da conta'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Estado do push em linguagem de usuario. Existe porque uma falha de
+/// permissao ou de registro do token e invisivel num app ja instalado, e
+/// esse era exatamente o ponto cego do bug de notificacao.
+class _NotificationsCard extends StatelessWidget {
+  const _NotificationsCard({required this.state, required this.onRetry});
+
+  final AsyncValue<PushState?> state;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    final (icon, title, detail) = switch (state) {
+      AsyncLoading() => (
+          Icons.hourglass_empty_rounded,
+          'Notificações',
+          'Verificando...',
+        ),
+      AsyncError(:final error) => (
+          Icons.error_outline_rounded,
+          'Notificações com problema',
+          '$error',
+        ),
+      AsyncData(value: PushState.ok) => (
+          Icons.notifications_active_rounded,
+          'Notificações ativas',
+          'Você é avisado quando seu par adicionar algo na lista.',
+        ),
+      AsyncData(value: PushState.denied) => (
+          Icons.notifications_off_rounded,
+          'Notificações bloqueadas',
+          'O sistema está bloqueando os avisos. Libere em Configurações '
+              'do Android, Apps, Sessão Dupla, Notificações.',
+        ),
+      AsyncData(value: PushState.noToken) => (
+          Icons.cloud_off_rounded,
+          'Aparelho não registrado',
+          'O Firebase não conseguiu gerar o token deste aparelho. '
+              'Verifique a conexão e os Serviços do Google Play.',
+        ),
+      AsyncData(value: PushState.saveFailed) => (
+          Icons.sync_problem_rounded,
+          'Registro não salvo',
+          'O token foi gerado mas não chegou ao servidor. Tente de novo.',
+        ),
+      _ => (
+          Icons.notifications_none_rounded,
+          'Notificações',
+          'Ainda não configuradas.',
+        ),
+    };
+
+    final isOk = state.value == PushState.ok;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon,
+                    size: 18,
+                    color: isOk ? scheme.primary : scheme.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(title,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              detail,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            if (!isOk) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Tentar registrar de novo'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/firebase_providers.dart';
@@ -81,8 +82,46 @@ class CoupleRepository {
     });
     await batch.commit();
   }
+
+  /// Reescreve apenas a propria entrada em couples/{id}.memberNames.
+  ///
+  /// As regras do Firestore nao deixam ninguem ler users/{uid} do parceiro,
+  /// entao memberNames e o unico canal por onde um lado enxerga o nome do
+  /// outro. Se ele foi gravado errado no pareamento, cada aparelho conserta
+  /// a propria entrada.
+  Future<void> setMemberName({
+    required String coupleId,
+    required String uid,
+    required String name,
+  }) =>
+      _firestore
+          .collection('couples')
+          .doc(coupleId)
+          .update({'memberNames.$uid': name});
 }
 
 final coupleRepositoryProvider = Provider<CoupleRepository>(
   (ref) => CoupleRepository(ref.watch(firestoreProvider)),
 );
+
+/// Mantem couples/{id}.memberNames[meuUid] igual ao nome canonico em
+/// users/{uid}.name. Roda sozinho a cada mudanca e para assim que os dois
+/// batem, entao nao gera escrita em loop.
+final memberNameSyncProvider = FutureProvider<void>((ref) async {
+  final uid = ref.watch(authStateProvider).value?.uid;
+  final coupleId = ref.watch(coupleIdProvider);
+  final name = ref.watch(currentUserNameProvider);
+  final couple = ref.watch(coupleDocProvider).value;
+  if (uid == null || coupleId == null || name == null || couple == null) return;
+
+  final stored = (couple['memberNames'] as Map?)?[uid] as String?;
+  if (stored == name) return;
+
+  try {
+    await ref
+        .read(coupleRepositoryProvider)
+        .setMemberName(coupleId: coupleId, uid: uid, name: name);
+  } catch (error) {
+    debugPrint('Nao consegui sincronizar memberNames: $error');
+  }
+});
