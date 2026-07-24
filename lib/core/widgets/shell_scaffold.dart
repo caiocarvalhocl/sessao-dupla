@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/data/couple_repository.dart';
 import '../../features/notifications/data/push_repository.dart';
 
 /// Casca com a barra de navegacao inferior. O StatefulNavigationShell
@@ -16,6 +17,9 @@ class ShellScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(pushSetupProvider);
+    // Conserta o proprio nome no memberNames do casal se ele tiver sido
+    // gravado errado no pareamento.
+    ref.watch(memberNameSyncProvider);
     ref.listen(foregroundPushProvider, (previous, next) {
       final body = next.value?.notification?.body;
       if (body != null) {
@@ -24,31 +28,47 @@ class ShellScaffold extends ConsumerWidget {
       }
     });
 
-    return Scaffold(
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (index) => shell.goBranch(
-          index,
-          // Tocar na aba ja ativa volta para a raiz dela.
-          initialLocation: index == shell.currentIndex,
+    return PopScope(
+      // Voltar fora da primeira aba leva para a lista em vez de fechar o
+      // app, que e o comportamento esperado no Android.
+      canPop: shell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        FocusManager.instance.primaryFocus?.unfocus();
+        shell.goBranch(0);
+      },
+      child: Scaffold(
+        body: shell,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: shell.currentIndex,
+          onDestinationSelected: (index) {
+            // O IndexedStack nao desmonta a aba que sai de cena. Sem tirar o
+            // foco aqui, o campo de busca continua com o teclado preso
+            // aberto por cima das outras abas.
+            FocusManager.instance.primaryFocus?.unfocus();
+            shell.goBranch(
+              index,
+              // Tocar na aba ja ativa volta para a raiz dela.
+              initialLocation: index == shell.currentIndex,
+            );
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.theaters_outlined),
+              selectedIcon: Icon(Icons.theaters_rounded),
+              label: 'Lista',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.search_rounded),
+              label: 'Buscar',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.favorite_outline_rounded),
+              selectedIcon: Icon(Icons.favorite_rounded),
+              label: 'Perfil',
+            ),
+          ],
         ),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.theaters_outlined),
-            selectedIcon: Icon(Icons.theaters_rounded),
-            label: 'Lista',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            label: 'Buscar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_outline_rounded),
-            selectedIcon: Icon(Icons.favorite_rounded),
-            label: 'Perfil',
-          ),
-        ],
       ),
     );
   }

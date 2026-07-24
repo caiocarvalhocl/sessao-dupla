@@ -30,6 +30,10 @@ dependencies:
   cloud_firestore: ^6.7.1
   firebase_messaging: ^16.4.2
 
+  # Login com Google. O fluxo generico do firebase_auth
+  # (signInWithProvider) nao e suportado para google.com no Android.
+  google_sign_in: ^7.2.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

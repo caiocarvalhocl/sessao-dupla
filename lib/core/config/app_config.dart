@@ -19,6 +19,13 @@ class AppConfig {
   static const justWatchAttribution =
       'Disponibilidade de streaming fornecida por JustWatch';
 
+  /// Client ID do tipo "Web" do projeto Firebase (client_type 3 no
+  /// google-services.json). O google_sign_in no Android usa esse valor como
+  /// `serverClientId` para pedir ao Credential Manager um idToken que o
+  /// Firebase Auth aceite. Nao e segredo: ja vai compilado no app.
+  static const googleServerClientId =
+      '1030018755776-of8uhploqkajvcuvusg1qkb7k3d8uksa.apps.googleusercontent.com';
+
   static String? posterUrl(String? path) =>
       path == null || path.isEmpty ? null : '$tmdbImageBaseUrl$path';
 }
