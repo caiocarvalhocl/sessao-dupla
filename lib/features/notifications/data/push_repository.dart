@@ -23,6 +23,14 @@ enum PushState {
 
   /// A gravacao em users/{uid} falhou (regra do Firestore, offline).
   saveFailed,
+
+  /// So iOS: o aparelho nunca completou o handshake com a Apple, entao
+  /// nenhum token APNs existe. Sintoma quase sempre de perfil de
+  /// provisionamento sem `aps-environment`, ou seja, gerado antes da
+  /// capability Push Notifications ser marcada no App ID. O token do FCM
+  /// ate e emitido, o Firestore ate grava, e o push nunca chega: falha
+  /// silenciosa que so aparece aqui.
+  noApns,
 }
 
 /// Registro do token FCM do aparelho no perfil do usuario. A Cloud Function
@@ -44,12 +52,13 @@ class PushRepository {
     // entrega mais tarde mesmo com a chave certa cadastrada no Firebase.
     // O APNs token so fica disponivel depois de requestPermission, entao
     // isso tem que vir DEPOIS da chamada acima, nunca antes.
+    var apnsReady = true;
     if (!kIsWeb && Platform.isIOS) {
-      final apnsReady = await _waitForApnsToken();
+      apnsReady = await _waitForApnsToken();
       if (!apnsReady) {
         debugPrint(
-          'APNS token nao chegou a tempo; seguindo mesmo assim, mas o '
-          'token do FCM pode sair sem vinculacao de ambiente correta.',
+          'APNS token nao chegou a tempo; o token do FCM sai sem vinculacao '
+          'de ambiente e o push nunca chega.',
         );
       }
     }
@@ -67,11 +76,12 @@ class PushRepository {
     if (token == null) return PushState.noToken;
 
     try {
-      await saveToken(uid, token);
+      await saveToken(uid, token, apnsReady: apnsReady);
     } catch (error) {
       debugPrint('Nao consegui gravar o fcmToken: $error');
       return PushState.saveFailed;
     }
+    if (!apnsReady) return PushState.noApns;
     return blocked ? PushState.denied : PushState.ok;
   }
 
@@ -91,9 +101,22 @@ class PushRepository {
   /// `set` com merge em vez de `update`: se o documento espelho ainda nao
   /// existir (conta antiga, criacao interrompida), o update lanca
   /// not-found e o token some sem ninguem perceber.
-  Future<void> saveToken(String uid, String token) =>
+  /// `apnsReady` e `platform` nao sao usados pela Cloud Function: existem
+  /// para diagnostico remoto. Num aparelho distribuido por TestFlight nao
+  /// ha logcat nem console, entao a unica forma de saber por que o push nao
+  /// chegou e olhar users/{uid} no Firestore.
+  Future<void> saveToken(String uid, String token, {bool apnsReady = true}) =>
       _firestore.collection('users').doc(uid).set(
-        {'fcmToken': token, 'fcmTokenUpdatedAt': FieldValue.serverTimestamp()},
+        {
+          'fcmToken': token,
+          'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+          'pushPlatform': kIsWeb
+              ? 'web'
+              : Platform.isIOS
+                  ? 'ios'
+                  : 'android',
+          'apnsReady': apnsReady,
+        },
         SetOptions(merge: true),
       );
 

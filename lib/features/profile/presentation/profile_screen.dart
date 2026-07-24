@@ -299,6 +299,13 @@ class _NotificationsCard extends StatelessWidget {
           'O Firebase não conseguiu gerar o token deste aparelho. '
               'Verifique a conexão e os Serviços do Google Play.',
         ),
+      AsyncData(value: PushState.noApns) => (
+          Icons.phonelink_erase_rounded,
+          'Registro da Apple incompleto',
+          'O iPhone não completou o registro no serviço de push da Apple. '
+              'Normalmente é o perfil de provisionamento do build, não o '
+              'aparelho: gere uma build nova depois de recriar o perfil.',
+        ),
       AsyncData(value: PushState.saveFailed) => (
           Icons.sync_problem_rounded,
           'Registro não salvo',
