@@ -128,10 +128,20 @@ export const notifyPartnerOnAdd = onDocumentCreated(
         android: {
           priority: "high",
         },
-        apns: {
-          headers: {"apns-priority": "10"},
-          payload: {aps: {sound: "default"}},
-        },
+        // O bloco "apns" fica de fora ate a chave de autenticacao APNs
+        // ser cadastrada no Firebase (Configuracoes do projeto > Cloud
+        // Messaging > app Apple). Sem essa chave, o FCM v1 recusa QUALQUER
+        // envio que inclua "apns" com THIRD_PARTY_AUTH_ERROR, mesmo para
+        // destinos Android, porque nao tem credencial contra a qual
+        // validar o bloco. Confirmado em producao: os dois sentidos
+        // (Android -> Android e Android -> iOS) falhavam identicamente
+        // enquanto esse bloco estava presente.
+        //
+        // Reative assim que a chave for cadastrada:
+        // apns: {
+        //   headers: {"apns-priority": "10"},
+        //   payload: {aps: {sound: "default"}},
+        // },
       });
 
       if (result.ok) {

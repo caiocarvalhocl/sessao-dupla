@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -36,6 +38,22 @@ class PushRepository {
     final blocked =
         settings.authorizationStatus == AuthorizationStatus.denied;
 
+    // No iOS, pedir o token do FCM antes do sistema terminar o handshake
+    // nativo com a Apple (APNs) pode gerar um token sem vinculacao solida
+    // de ambiente (sandbox/producao), causando falhas silenciosas de
+    // entrega mais tarde mesmo com a chave certa cadastrada no Firebase.
+    // O APNs token so fica disponivel depois de requestPermission, entao
+    // isso tem que vir DEPOIS da chamada acima, nunca antes.
+    if (!kIsWeb && Platform.isIOS) {
+      final apnsReady = await _waitForApnsToken();
+      if (!apnsReady) {
+        debugPrint(
+          'APNS token nao chegou a tempo; seguindo mesmo assim, mas o '
+          'token do FCM pode sair sem vinculacao de ambiente correta.',
+        );
+      }
+    }
+
     // Mesmo com a exibicao bloqueada o token continua valido, entao ele e
     // gravado assim mesmo: o dia em que o usuario liberar nas configuracoes
     // do sistema, o push ja chega sem precisar reabrir o app.
@@ -55,6 +73,19 @@ class PushRepository {
       return PushState.saveFailed;
     }
     return blocked ? PushState.denied : PushState.ok;
+  }
+
+  /// Espera o token nativo da Apple ficar pronto, tentando por ate ~5s.
+  /// `getAPNSToken()` pode devolver nulo por uma fracao de segundo logo
+  /// apos a permissao ser concedida; um punhado de tentativas curtas
+  /// resolve sem travar a inicializacao do app por muito tempo.
+  Future<bool> _waitForApnsToken() async {
+    for (var tentativa = 0; tentativa < 10; tentativa++) {
+      final apnsToken = await _messaging.getAPNSToken();
+      if (apnsToken != null) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    return false;
   }
 
   /// `set` com merge em vez de `update`: se o documento espelho ainda nao
