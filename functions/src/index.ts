@@ -209,3 +209,5 @@ export const notifyPartnerOnAdd = onDocumentCreated(
     );
   },
 );
+
+export {notifyPartnerOnReaction} from "./reactions";
