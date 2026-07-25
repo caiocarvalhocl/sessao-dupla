@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'item_reaction.dart';
+import 'watch_progress.dart';
+
 /// Situacao de um item na lista do casal.
 enum WatchStatus {
   toWatch('to_watch'),
@@ -36,6 +39,9 @@ class WatchItem {
     this.addedAt,
     this.status = WatchStatus.toWatch,
     this.genreIds = const [],
+    this.reactions = const {},
+    this.verdicts = const {},
+    this.progress,
   });
 
   final int tmdbId;
@@ -53,11 +59,31 @@ class WatchItem {
   /// Ids de genero da TMDB (vem de graca na busca e nos detalhes).
   final List<int> genreIds;
 
+  /// Reacao de cada membro ANTES de assistir: vontade, expectativa.
+  final Map<String, ItemReaction> reactions;
+
+  /// Reacao de cada membro DEPOIS de assistir: veredito.
+  ///
+  /// Separado de [reactions] de proposito. Conflatar os dois destroi a
+  /// informacao mais valiosa que o app pode acumular, que e o historico de
+  /// gosto de cada um.
+  final Map<String, ItemReaction> verdicts;
+
+  /// Marcador compartilhado de onde pararam. Nulo = ninguem marcou nada.
+  final WatchProgress? progress;
+
   /// Id do documento: deterministico para o mesmo filme nao entrar duas vezes.
   String get docId => '${mediaType}_$tmdbId';
 
   bool get isMovie => mediaType == 'movie';
+  bool get isSeries => !isMovie;
 
+  /// Mapa de CRIACAO do documento.
+  ///
+  /// [!] NAO inclui reactions, verdicts nem progress, e isso e proposital.
+  /// Esses tres campos so sao escritos por caminho com ponto no
+  /// WatchlistRepository. Se entrassem aqui, qualquer reescrita do item
+  /// apagaria a reacao do parceiro e o marcador do casal.
   Map<String, dynamic> toMap() => {
         'tmdbId': tmdbId,
         'mediaType': mediaType,
@@ -85,5 +111,8 @@ class WatchItem {
                 ?.map((id) => (id as num).toInt())
                 .toList() ??
             const [],
+        reactions: ItemReaction.mapFrom(map['reactions']),
+        verdicts: ItemReaction.mapFrom(map['verdicts']),
+        progress: WatchProgress.fromMap(map['progress']),
       );
 }
