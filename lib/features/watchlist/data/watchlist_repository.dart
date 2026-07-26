@@ -182,6 +182,43 @@ class WatchlistRepository {
   }
 
   // ---------------------------------------------------------------------------
+  // Comentarios livres
+  // ---------------------------------------------------------------------------
+
+  /// Grava (ou apaga, quando [text] esta vazio) o comentario de UM membro.
+  ///
+  /// [!] Mesma regra critica do [setReaction]: escrita por caminho com ponto
+  /// (`comments.$uid`). Gravar o mapa `comments` inteiro apagaria o
+  /// comentario do parceiro, e esse bug nunca aparece testando com uma conta.
+  ///
+  /// O texto e gravado ja com `trim`, porque teclado de celular deixa espaco
+  /// no fim e `'  '` gravado viraria um comentario que existe no banco e
+  /// aparece vazio na tela.
+  Future<void> setComment({
+    required String coupleId,
+    required String docId,
+    required String uid,
+    required String? text,
+    bool isVerdict = false,
+  }) {
+    final path = '${isVerdict ? 'verdictComments' : 'comments'}.$uid';
+    final doc = _collection(coupleId).doc(docId);
+    final clean = text?.trim() ?? '';
+
+    if (clean.isEmpty) return doc.update({path: FieldValue.delete()});
+
+    return doc.update({
+      path: <String, Object?>{
+        'text': clean,
+        // serverTimestamp aqui e seguro, diferente do deletedAt: nada na UI
+        // decide o que exibir com base neste campo, ele so datas o
+        // comentario. Nulo por um instante no eco local nao muda nada.
+        'at': FieldValue.serverTimestamp(),
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Progresso compartilhado
   // ---------------------------------------------------------------------------
 

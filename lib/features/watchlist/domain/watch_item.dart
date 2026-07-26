@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'item_comment.dart';
 import 'item_reaction.dart';
 import 'watch_progress.dart';
 
@@ -41,6 +42,8 @@ class WatchItem {
     this.genreIds = const [],
     this.reactions = const {},
     this.verdicts = const {},
+    this.comments = const {},
+    this.verdictComments = const {},
     this.progress,
     this.deletedAt,
   });
@@ -70,6 +73,16 @@ class WatchItem {
   /// gosto de cada um.
   final Map<String, ItemReaction> verdicts;
 
+  /// Comentario livre de cada membro ANTES de assistir.
+  final Map<String, ItemComment> comments;
+
+  /// Comentario livre de cada membro DEPOIS de assistir.
+  ///
+  /// Separado de [comments] pelo mesmo motivo que [verdicts] e separado de
+  /// [reactions]: sao registros de momentos diferentes e o segundo nao
+  /// substitui o primeiro.
+  final Map<String, ItemComment> verdictComments;
+
   /// Marcador compartilhado de onde pararam. Nulo = ninguem marcou nada.
   final WatchProgress? progress;
 
@@ -97,7 +110,8 @@ class WatchItem {
 
   /// Mapa de CRIACAO do documento.
   ///
-  /// [!] NAO inclui reactions, verdicts nem progress, e isso e proposital.
+  /// [!] NAO inclui reactions, verdicts, comments, verdictComments nem
+  /// progress, e isso e proposital.
   /// Esses tres campos so sao escritos por caminho com ponto no
   /// WatchlistRepository. Se entrassem aqui, qualquer reescrita do item
   /// apagaria a reacao do parceiro e o marcador do casal.
@@ -130,6 +144,8 @@ class WatchItem {
             const [],
         reactions: ItemReaction.mapFrom(map['reactions']),
         verdicts: ItemReaction.mapFrom(map['verdicts']),
+        comments: ItemComment.mapFrom(map['comments']),
+        verdictComments: ItemComment.mapFrom(map['verdictComments']),
         progress: WatchProgress.fromMap(map['progress']),
         deletedAt: (map['deletedAt'] as Timestamp?)?.toDate(),
       );

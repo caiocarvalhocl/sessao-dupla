@@ -11,6 +11,7 @@ import '../data/watchlist_repository.dart';
 import '../domain/watch_item.dart';
 import 'trash_sweeper.dart';
 import 'watchlist_providers.dart';
+import 'widgets/comment_block.dart';
 import 'widgets/progress_tile.dart';
 import 'widgets/reaction_bar.dart';
 
@@ -396,6 +397,7 @@ class _WatchItemCard extends ConsumerWidget {
                 // poster e o titulo e quebrariam em tela estreita.
                 const Divider(height: 20),
                 ReactionBar(item: item),
+                CommentBlock(item: item),
                 // ProgressTile so para serie: filme nao tem episodio, e
                 // "onde paramos" em minuto de filme e campo que ninguem
                 // preenche.

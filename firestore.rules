@@ -106,6 +106,13 @@ service cloud.firestore {
         allow update: if isMember()
           && (unchanged('reactions') || ownKeyOnly('reactions'))
           && (unchanged('verdicts')  || ownKeyOnly('verdicts'))
+          // Comentario livre segue a MESMA protecao das reacoes: cada um
+          // altera apenas a propria chave. Sem estas duas linhas, um membro
+          // poderia reescrever (ou apagar) o comentario do outro, e como o
+          // texto e livre isso e pior que trocar um emoji.
+          && (unchanged('comments') || ownKeyOnly('comments'))
+          && (unchanged('verdictComments')
+              || ownKeyOnly('verdictComments'))
           && progressOk();
       }
     }
