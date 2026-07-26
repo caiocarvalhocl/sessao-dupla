@@ -6,8 +6,33 @@ import '../domain/item_reaction.dart';
 import '../domain/watch_item.dart';
 import '../domain/watch_progress.dart';
 
-/// Fotografia da lista: itens + se vieram do cache local (sem conexao).
-typedef WatchlistSnapshot = ({List<WatchItem> items, bool fromCache});
+/// Fotografia da lista: itens ativos, itens na lixeira, e se vieram do
+/// cache local (sem conexao).
+///
+/// As duas listas saem do MESMO snapshot de proposito. Abrir um segundo
+/// `snapshots()` so para os excluidos custaria uma leitura por documento de
+/// novo, para dados que ja estao na mao.
+typedef WatchlistSnapshot = ({
+  List<WatchItem> items,
+  List<WatchItem> deleted,
+  bool fromCache,
+});
+
+/// Desfecho de [WatchlistRepository.add].
+///
+/// Um `bool` nao da mais conta: com exclusao logica e id deterministico,
+/// adicionar algo que esta na lixeira e um terceiro caso, e a tela precisa
+/// dizer coisas diferentes para cada um.
+enum AddResult {
+  /// Item novo, criado agora.
+  added,
+
+  /// Item ja estava na lista, ativo. Nada foi escrito.
+  alreadyInList,
+
+  /// Item estava na lixeira e voltou, com reacoes e progresso intactos.
+  restored,
+}
 
 class WatchlistRepository {
   WatchlistRepository(this._firestore);
@@ -22,16 +47,33 @@ class WatchlistRepository {
   /// includeMetadataChanges expoe se o snapshot veio do cache offline do
   /// Firestore (que ja persiste em disco por padrao no mobile), permitindo
   /// avisar na tela que os dados podem estar defasados.
+  /// O filtro de excluidos acontece AQUI, no mapper, e nao na tela.
+  ///
+  /// Nao da para filtrar no Firestore: `where('deletedAt', '==', null)` nao
+  /// casa com documento que nao TEM o campo, e nenhum item antigo tem,
+  /// entao a lista inteira desapareceria. Fora que igualdade mais
+  /// `orderBy('addedAt')` exigiria indice composto.
+  ///
+  /// Filtrar no mapper tambem cobre de graca todo mundo que consome esta
+  /// stream: a lista, os chips de filtro, a contagem e o pool da roleta.
+  /// Filtrar na tela cobriria a lista e deixaria a roleta sorteando item
+  /// que o usuario acabou de excluir.
   Stream<WatchlistSnapshot> watch(String coupleId) => _collection(coupleId)
       .orderBy('addedAt', descending: true)
       .snapshots(includeMetadataChanges: true)
-      .map(
-        (snap) => (
-          items:
-              snap.docs.map((doc) => WatchItem.fromMap(doc.data())).toList(),
+      .map((snap) {
+        final all = snap.docs.map((doc) => WatchItem.fromMap(doc.data()));
+        final items = <WatchItem>[];
+        final deleted = <WatchItem>[];
+        for (final item in all) {
+          (item.isDeleted ? deleted : items).add(item);
+        }
+        return (
+          items: items,
+          deleted: deleted,
           fromCache: snap.metadata.isFromCache,
-        ),
-      );
+        );
+      });
 
   /// Adiciona o item, ou nao faz nada se ele ja estiver na lista.
   ///
@@ -42,12 +84,29 @@ class WatchlistRepository {
   ///
   /// Custa uma leitura a mais por adicao. Vale, e o retorno permite a tela
   /// avisar "ja esta na lista de voces" em vez de fingir que adicionou.
-  Future<bool> add(String coupleId, WatchItem item) async {
+  ///
+  /// [!] Com exclusao logica, o id deterministico cria um caso novo: um
+  /// item na lixeira EXISTE como documento, entao sem o ramo de
+  /// ressurreicao abaixo o `add` viraria no-op silencioso e o usuario
+  /// adicionaria o filme pela busca sem nada acontecer na tela.
+  ///
+  /// [!] A ressurreicao usa `update`, JAMAIS `set(item.toMap())`. O
+  /// `toMap()` nao carrega reactions, verdicts nem progress, e `set` sem
+  /// merge apaga tudo que nao esta no mapa: seria justamente o dado que a
+  /// exclusao logica existe para preservar.
+  Future<AddResult> add(String coupleId, WatchItem item) async {
     final ref = _collection(coupleId).doc(item.docId);
     final existing = await ref.get();
-    if (existing.exists) return false;
+
+    if (existing.exists) {
+      final wasDeleted = existing.data()?['deletedAt'] != null;
+      if (!wasDeleted) return AddResult.alreadyInList;
+      await ref.update({'deletedAt': FieldValue.delete()});
+      return AddResult.restored;
+    }
+
     await ref.set(item.toMap());
-    return true;
+    return AddResult.added;
   }
 
   Future<void> setStatus(String coupleId, String docId, WatchStatus status) =>
@@ -57,7 +116,40 @@ class WatchlistRepository {
             status == WatchStatus.watched ? FieldValue.serverTimestamp() : null,
       });
 
+  /// Manda para a lixeira. NAO apaga.
+  ///
+  /// O `addedAt` fica intacto: ele e historico, e a roleta e os filtros
+  /// dependem dele. O preco e que um item restaurado reaparece na posicao
+  /// cronologica antiga, e nao no topo, o que pode ser longe da vista. Por
+  /// isso quem chama precisa confirmar na tela nomeando o titulo, senao a
+  /// restauracao parece ter falhado.
+  /// [!] `Timestamp.now()` (relogio do aparelho) e NAO
+  /// `FieldValue.serverTimestamp()`. Este e o ponto que fazia a tela
+  /// vermelha piscar ao excluir.
+  ///
+  /// Um serverTimestamp chega como `null` no snapshot local enquanto o
+  /// servidor nao confirma. Como o filtro da lista usa `deletedAt != null`,
+  /// o eco local devolvia o item AINDA ativo, o Dismissible ja dispensado
+  /// reaparecia na arvore, e o Flutter lancava "A dismissed Dismissible
+  /// widget is still part of the tree". Uns 300 ms depois o servidor
+  /// respondia, o item saia e o erro sumia sozinho: dai o pisca-pisca.
+  ///
+  /// O relogio do aparelho pode estar torto, e aqui isso nao importa: o
+  /// unico consumidor de `deletedAt` e a varredura de quinze minutos.
   Future<void> remove(String coupleId, String docId) =>
+      _collection(coupleId).doc(docId).update({
+        'deletedAt': Timestamp.now(),
+      });
+
+  /// Desfaz [remove]. Reacoes, vereditos e progresso voltam junto porque
+  /// nunca sairam do documento.
+  Future<void> restore(String coupleId, String docId) =>
+      _collection(coupleId).doc(docId).update({
+        'deletedAt': FieldValue.delete(),
+      });
+
+  /// Apaga de verdade, sem volta. Usado apenas pela limpeza automatica.
+  Future<void> purge(String coupleId, String docId) =>
       _collection(coupleId).doc(docId).delete();
 
   // ---------------------------------------------------------------------------
