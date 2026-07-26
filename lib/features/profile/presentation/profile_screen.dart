@@ -7,6 +7,7 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../notifications/data/push_repository.dart';
 import 'widgets/avatar_picker.dart';
+import 'widgets/member_avatar.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -147,11 +148,56 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (members >= 2)
-                    Text(partnerName != null
-                        ? 'Conectado com $partnerName. A lista é de vocês dois.'
-                        : 'Vocês dois já estão conectados. Assim que seu par '
-                            'abrir o app, o nome dele aparece aqui.')
+                  // Antes aqui havia apenas a frase "Conectado com X". A foto
+                  // e o nome ja estavam disponiveis de graca: o
+                  // memberProfileProvider le couples/{id}.memberNames e
+                  // memberPhotos, que o coupleDocProvider ja mantem por
+                  // stream. Nao ha leitura nova nesta mudanca.
+                  //
+                  // O email do parceiro NAO aparece, e nao e esquecimento: as
+                  // regras impedem ler users/{uid} do outro, e desnormalizar
+                  // email no doc do casal expoe um dado mais sensivel que
+                  // nome e foto sem melhorar a tela.
+                  if (members >= 2 && partnerId != null)
+                    Row(
+                      children: [
+                        MemberAvatar(uid: partnerId, radius: 22,
+                            viewable: true),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                partnerName ?? 'Seu par',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                partnerName != null
+                                    ? 'A lista é de vocês dois.'
+                                    : 'Assim que ele abrir o app, o nome e a '
+                                        'foto aparecem aqui.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  // Casal completo mas sem saber qual uid e o do parceiro:
+                  // acontece se o doc do casal estiver com members
+                  // inconsistente. Mantem o texto antigo em vez de sumir com
+                  // a informacao.
+                  else if (members >= 2)
+                    const Text('Vocês dois já estão conectados.')
                   else ...[
                     const Text(
                         'Ainda esperando seu par. Mande o código abaixo:'),
