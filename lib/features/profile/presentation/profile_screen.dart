@@ -6,6 +6,7 @@ import '../../../core/providers/firebase_providers.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../notifications/data/push_repository.dart';
+import 'widgets/avatar_picker.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -96,18 +97,10 @@ class ProfileScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: scheme.primaryContainer,
-                child: Text(
-                  name.isEmpty ? '?' : name[0].toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
+              // Substitui o CircleAvatar estatico que so mostrava a inicial.
+              // O AvatarPicker ja embute o MemberAvatar, entao a inicial
+              // continua sendo o estado vazio, agora tocavel.
+              const AvatarPicker(radius: 28),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

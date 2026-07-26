@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/couple_repository.dart';
 import '../../features/notifications/data/push_repository.dart';
+import '../../features/profile/data/avatar_repository.dart';
 
 /// Casca com a barra de navegacao inferior. O StatefulNavigationShell
 /// preserva o estado de cada aba (scroll, texto digitado na busca)
@@ -20,6 +21,12 @@ class ShellScaffold extends ConsumerWidget {
     // Conserta o proprio nome no memberNames do casal se ele tiver sido
     // gravado errado no pareamento.
     ref.watch(memberNameSyncProvider);
+    // Gemeo do de cima, para a foto. Sem observar aqui, a entrada em
+    // couples/{id}.memberPhotos nunca se auto-cura e a foto do parceiro
+    // fica com a inicial cinza para sempre, mesmo depois de ele trocar a
+    // dele. A auto-cura precisa acontecer no shell porque e a unica coisa
+    // que sempre esta montada depois do login.
+    ref.watch(memberPhotoSyncProvider);
     ref.listen(foregroundPushProvider, (previous, next) {
       final body = next.value?.notification?.body;
       if (body != null) {

@@ -9,7 +9,10 @@ import '../../../core/config/app_config.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../data/watchlist_repository.dart';
 import '../domain/watch_item.dart';
+import 'trash_sweeper.dart';
 import 'watchlist_providers.dart';
+import 'widgets/progress_tile.dart';
+import 'widgets/reaction_bar.dart';
 
 class WatchlistScreen extends ConsumerStatefulWidget {
   const WatchlistScreen({super.key});
@@ -107,6 +110,18 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   @override
   Widget build(BuildContext context) {
     final watchlist = ref.watch(watchlistProvider);
+
+    // Limpeza da lixeira ancorada na propria lista: sempre que a stream
+    // emite, os itens que passaram da janela de desfazer sao apagados de
+    // verdade. O sweeper tem guarda interna contra disparo sobreposto,
+    // porque a stream emite varias vezes seguidas (cache, servidor, e mais
+    // uma a cada escrita).
+    ref.listen<AsyncValue<WatchlistSnapshot>>(watchlistProvider,
+        (previous, next) {
+      final deleted = next.value?.deleted;
+      if (deleted == null || deleted.isEmpty) return;
+      ref.read(trashSweeperProvider).sweep(deleted);
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -223,6 +238,37 @@ class _WatchItemCard extends ConsumerWidget {
     WatchStatus.watched: 'Já vimos',
   };
 
+  /// Manda para a lixeira e oferece o desfazer na hora.
+  ///
+  /// A exclusao e logica, entao o desfazer aqui NAO e um cancelamento de
+  /// operacao pendente: o item ja saiu da lista dos dois, e o botao o traz
+  /// de volta com reacoes e progresso intactos. Isso e o que faz o desfazer
+  /// continuar funcionando mesmo se a escrita ja tiver chegado no servidor.
+  Future<void> _removeWithUndo(BuildContext context, WidgetRef ref) async {
+    final coupleId = ref.read(coupleIdProvider);
+    if (coupleId == null) return;
+
+    final repository = ref.read(watchlistRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    await repository.remove(coupleId, item.docId);
+
+    // Sem isto, excluir tres itens em sequencia empilha tres SnackBars e o
+    // usuario ve o desfazer do primeiro depois de ja ter excluido o
+    // terceiro.
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('"${item.title}" saiu da lista.'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () => repository.restore(coupleId, item.docId),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
@@ -241,12 +287,7 @@ class _WatchItemCard extends ConsumerWidget {
         child: Icon(Icons.delete_outline_rounded,
             color: scheme.onErrorContainer),
       ),
-      onDismissed: (_) {
-        final coupleId = ref.read(coupleIdProvider);
-        if (coupleId != null) {
-          ref.read(watchlistRepositoryProvider).remove(coupleId, item.docId);
-        }
-      },
+      onDismissed: (_) => _removeWithUndo(context, ref),
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -254,97 +295,114 @@ class _WatchItemCard extends ConsumerWidget {
               context.push('/details/${item.mediaType}/${item.tmdbId}'),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 56,
-                    height: 80,
-                    child: posterUrl == null
-                        ? Container(
-                            color: scheme.surfaceContainerHighest,
-                            child: const Icon(Icons.movie_outlined),
-                          )
-                        : CachedNetworkImage(
-                            imageUrl: posterUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (_, _) => Container(
-                                color: scheme.surfaceContainerHighest),
-                            errorWidget: (_, _, _) => Container(
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 56,
+                      height: 80,
+                      child: posterUrl == null
+                          ? Container(
                               color: scheme.surfaceContainerHighest,
-                              child: const Icon(Icons.broken_image_outlined),
+                              child: const Icon(Icons.movie_outlined),
+                            )
+                          : CachedNetworkImage(
+                              imageUrl: posterUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, _) => Container(
+                                  color: scheme.surfaceContainerHighest),
+                              errorWidget: (_, _, _) => Container(
+                                color: scheme.surfaceContainerHighest,
+                                child: const Icon(Icons.broken_image_outlined),
+                              ),
                             ),
-                          ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          item.isMovie ? 'Filme' : 'Série',
-                          if (item.year != null) item.year!,
-                        ].join(' · '),
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Por ${item.addedByName}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: scheme.primary),
-                      ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            item.isMovie ? 'Filme' : 'Série',
+                            if (item.year != null) item.year!,
+                          ].join(' · '),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Por ${item.addedByName}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: scheme.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<WatchStatus>(
+                    tooltip: 'Mudar situação',
+                    icon: Icon(
+                      _statusIcons[item.status],
+                      color: item.status == WatchStatus.watched
+                          ? scheme.primary
+                          : null,
+                    ),
+                    onSelected: (status) {
+                      final coupleId = ref.read(coupleIdProvider);
+                      if (coupleId != null) {
+                        ref
+                            .read(watchlistRepositoryProvider)
+                            .setStatus(coupleId, item.docId, status);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      for (final status in WatchStatus.values)
+                        PopupMenuItem(
+                          value: status,
+                          enabled: status != item.status,
+                          child: Row(
+                            children: [
+                              Icon(_statusIcons[status], size: 20),
+                              const SizedBox(width: 10),
+                              Text(_statusLabels[status]!),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
-                ),
-                PopupMenuButton<WatchStatus>(
-                  tooltip: 'Mudar situação',
-                  icon: Icon(
-                    _statusIcons[item.status],
-                    color: item.status == WatchStatus.watched
-                        ? scheme.primary
-                        : null,
-                  ),
-                  onSelected: (status) {
-                    final coupleId = ref.read(coupleIdProvider);
-                    if (coupleId != null) {
-                      ref
-                          .read(watchlistRepositoryProvider)
-                          .setStatus(coupleId, item.docId, status);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    for (final status in WatchStatus.values)
-                      PopupMenuItem(
-                        value: status,
-                        enabled: status != item.status,
-                        child: Row(
-                          children: [
-                            Icon(_statusIcons[status], size: 20),
-                            const SizedBox(width: 10),
-                            Text(_statusLabels[status]!),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+                ],
+              ),
+                // Reacoes e progresso ficam empilhados ABAIXO da Row,
+                // e nao dentro dela: ali competiriam por largura com o
+                // poster e o titulo e quebrariam em tela estreita.
+                const Divider(height: 20),
+                ReactionBar(item: item),
+                // ProgressTile so para serie: filme nao tem episodio, e
+                // "onde paramos" em minuto de filme e campo que ninguem
+                // preenche.
+                if (item.isSeries) ...[
+                  const SizedBox(height: 4),
+                  ProgressTile(item: item),
+                ],
               ],
             ),
           ),

@@ -84,6 +84,17 @@
 	     URL de volta no app; sem o esquema registrado aqui, o retorno se
 	     perde e o login trava mesmo com o client id correto. O esquema e o
 	     client id com os segmentos invertidos (REVERSED_CLIENT_ID). -->
+	<!-- Permissoes de camera e galeria, exigidas pela foto de perfil.
+	     Nao sao opcionais: no iOS, chamar a camera ou o seletor de fotos sem
+	     a chave correspondente no Info.plist nao devolve erro, encerra o app
+	     na hora, e a review da App Store reprova o binario. No Android
+	     funciona sem nada disso, entao teste no PC nunca revela o problema.
+	     O texto aparece no dialogo de permissao, entao ele precisa dizer
+	     para que serve, e nao apenas pedir acesso. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Para tirar uma foto e usar como seu avatar na lista de voces.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Para escolher uma foto do seu rolo e usar como seu avatar na lista de voces.</string>
 	<key>GIDClientID</key>
 	<string>1030018755776-jhs1q5bgtr35s2jc2rjc2qcrukojq8gu.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
