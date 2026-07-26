@@ -32,7 +32,15 @@ class _AvatarPickerState extends ConsumerState<AvatarPicker> {
     return Stack(
       alignment: Alignment.bottomRight,
       children: [
-        MemberAvatar(uid: uid, radius: widget.radius),
+        // Tocar na foto abre ela em tela cheia; trocar continua sendo o
+        // botao de camera no canto. Sem essa separacao, ver a propria foto
+        // exigiria abrir o seletor, que e a acao destrutiva das duas.
+        MemberAvatar(
+          uid: uid,
+          radius: widget.radius,
+          viewable: true,
+          onEdit: _openSheet,
+        ),
         if (_busy)
           const Positioned.fill(
             child: Center(
