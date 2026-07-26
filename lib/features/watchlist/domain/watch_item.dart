@@ -42,6 +42,7 @@ class WatchItem {
     this.reactions = const {},
     this.verdicts = const {},
     this.progress,
+    this.deletedAt,
   });
 
   final int tmdbId;
@@ -71,6 +72,22 @@ class WatchItem {
 
   /// Marcador compartilhado de onde pararam. Nulo = ninguem marcou nada.
   final WatchProgress? progress;
+
+  /// Quando o item foi mandado para a lixeira. Nulo = item ativo.
+  ///
+  /// A exclusao e logica de proposito. O gesto de deslizar erra facil, e
+  /// desfazer precisa devolver o item COM as reacoes dos dois e o marcador
+  /// de progresso. Apagando de verdade e recriando depois, esses tres
+  /// campos se perderiam, porque [toMap] nao os inclui (e nao pode
+  /// incluir, senao qualquer reescrita apagaria a reacao do parceiro).
+  /// Guardar `deletedAt` resolve isso sem caso especial nenhum: o
+  /// documento nunca deixa de existir.
+  ///
+  /// Nao existe `deletedBy` porque a janela de desfazer e de minutos e a
+  /// lixeira nao tem tela: nao ha ninguem para quem exibir a autoria.
+  final DateTime? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
 
   /// Id do documento: deterministico para o mesmo filme nao entrar duas vezes.
   String get docId => '${mediaType}_$tmdbId';
@@ -114,5 +131,6 @@ class WatchItem {
         reactions: ItemReaction.mapFrom(map['reactions']),
         verdicts: ItemReaction.mapFrom(map['verdicts']),
         progress: WatchProgress.fromMap(map['progress']),
+        deletedAt: (map['deletedAt'] as Timestamp?)?.toDate(),
       );
 }

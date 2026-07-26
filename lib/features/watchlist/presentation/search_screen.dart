@@ -74,13 +74,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               'Alguém',
       genreIds: result.genreIds,
     );
-    await ref.read(watchlistRepositoryProvider).add(coupleId, item);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"${result.title}" entrou na lista de vocês.')),
-      );
-    }
+    final outcome =
+        await ref.read(watchlistRepositoryProvider).add(coupleId, item);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_addMessage(outcome, result.title))),
+    );
   }
+
+  /// Tres desfechos, tres mensagens. Antes a tela dizia "entrou na lista"
+  /// mesmo quando o item ja estava lá e nada era escrito.
+  ///
+  /// O caso `restored` precisa avisar que o item voltou como estava: se ele
+  /// tinha sido excluido depois de marcado como "já vimos", ele volta assim,
+  /// e sem a mensagem isso parece bug.
+  String _addMessage(AddResult outcome, String title) => switch (outcome) {
+        AddResult.added => '"$title" entrou na lista de vocês.',
+        AddResult.alreadyInList => '"$title" já estava na lista de vocês.',
+        AddResult.restored =>
+          '"$title" voltou da lixeira, do jeito que estava.',
+      };
 
   @override
   Widget build(BuildContext context) {

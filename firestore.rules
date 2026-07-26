@@ -62,9 +62,51 @@ service cloud.firestore {
 
       // Watchlist: apenas os membros do casal leem e escrevem.
       match /watchlist/{itemId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid in
-             get(/databases/$(database)/documents/couples/$(coupleId)).data.members;
+        function members() {
+          return get(/databases/$(database)/documents/couples/$(coupleId))
+            .data.members;
+        }
+        function isMember() {
+          return request.auth != null && request.auth.uid in members();
+        }
+
+        // `get(campo, {})` com default nao e preciosismo: sem ele a regra
+        // estoura no primeiro item, que ainda nao tem o campo `reactions`.
+        function unchanged(field) {
+          return request.resource.data.get(field, {})
+            == resource.data.get(field, {});
+        }
+        function ownKeyOnly(field) {
+          return request.resource.data.get(field, {})
+            .diff(resource.data.get(field, {}))
+            .affectedKeys()
+            .hasOnly([request.auth.uid]);
+        }
+
+        // progress e do casal: qualquer membro escreve, mas nao pode forjar
+        // autoria gravando o uid do outro em updatedBy.
+        function progressOk() {
+          return !request.resource.data.diff(resource.data)
+                .affectedKeys().hasAny(['progress'])
+            || !('progress' in request.resource.data)
+            || request.resource.data.progress.updatedBy == request.auth.uid;
+        }
+
+        // `delete` continua permitido porque a exclusao definitiva e feita
+        // pelo app: mandar para a lixeira e um update em `deletedAt`, e a
+        // varredura do TrashSweeper apaga de verdade depois da janela de
+        // desfazer. Sem `allow delete`, item excluido ficaria no banco para
+        // sempre.
+        allow read, create, delete: if isMember();
+
+        // Exclusao logica e restauracao sao updates que mexem so em
+        // `deletedAt`, entao passam pelas tres condicoes abaixo sem
+        // tratamento especial: nao tocam reactions, nao tocam verdicts e
+        // nao tocam progress.
+        allow update: if isMember()
+          && (unchanged('reactions') || ownKeyOnly('reactions'))
+          && (unchanged('verdicts')  || ownKeyOnly('verdicts'))
+          && progressOk();
       }
     }
   }

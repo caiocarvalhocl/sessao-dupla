@@ -8,9 +8,14 @@ import 'member_avatar.dart';
 
 /// Bloco de troca de foto para a ProfileScreen.
 ///
-/// Uso: const AvatarPicker() logo acima do nome, dentro do build da tela.
+/// Uso: const AvatarPicker() no lugar do CircleAvatar de iniciais.
+///
+/// O raio default casa com o radius 28 que a ProfileScreen ja usava, para a
+/// troca nao mexer no layout da linha.
 class AvatarPicker extends ConsumerStatefulWidget {
-  const AvatarPicker({super.key});
+  const AvatarPicker({super.key, this.radius = 28});
+
+  final double radius;
 
   @override
   ConsumerState<AvatarPicker> createState() => _AvatarPickerState();
@@ -27,7 +32,7 @@ class _AvatarPickerState extends ConsumerState<AvatarPicker> {
     return Stack(
       alignment: Alignment.bottomRight,
       children: [
-        MemberAvatar(uid: uid, radius: 44),
+        MemberAvatar(uid: uid, radius: widget.radius),
         if (_busy)
           const Positioned.fill(
             child: Center(

@@ -134,7 +134,9 @@ class DetailsScreen extends ConsumerWidget {
                                               as num)
                                           .toInt())
                                   .toList();
-                          await ref.read(watchlistRepositoryProvider).add(
+                          final outcome = await ref
+                              .read(watchlistRepositoryProvider)
+                              .add(
                                 coupleId,
                                 WatchItem(
                                   tmdbId: tmdbId,
@@ -154,8 +156,16 @@ class DetailsScreen extends ConsumerWidget {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                  content: Text(
-                                      '"$title" entrou na lista de vocês.')),
+                                content: Text(switch (outcome) {
+                                  AddResult.added =>
+                                    '"$title" entrou na lista de vocês.',
+                                  AddResult.alreadyInList =>
+                                    '"$title" já estava na lista de vocês.',
+                                  AddResult.restored =>
+                                    '"$title" voltou da lixeira, '
+                                        'do jeito que estava.',
+                                }),
+                              ),
                             );
                           }
                         },

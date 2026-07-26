@@ -5,7 +5,6 @@ import '../../../../core/providers/firebase_providers.dart';
 import '../../../../core/providers/member_providers.dart';
 import '../../data/watchlist_repository.dart';
 import '../../domain/watch_item.dart';
-import '../../domain/watch_progress.dart';
 import 'progress_editor_sheet.dart';
 
 /// Marcador compartilhado no card do item.

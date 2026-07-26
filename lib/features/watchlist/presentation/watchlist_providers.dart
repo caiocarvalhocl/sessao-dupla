@@ -11,7 +11,11 @@ final watchlistProvider =
     StreamProvider.autoDispose<WatchlistSnapshot>((ref) {
   final coupleId = ref.watch(coupleIdProvider);
   if (coupleId == null) {
-    return Stream.value((items: const <WatchItem>[], fromCache: false));
+    return Stream.value((
+      items: const <WatchItem>[],
+      deleted: const <WatchItem>[],
+      fromCache: false,
+    ));
   }
   return ref.watch(watchlistRepositoryProvider).watch(coupleId);
 });

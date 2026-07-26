@@ -150,10 +150,7 @@ final memberPhotoSyncProvider = FutureProvider<void>((ref) async {
 
   try {
     await ref.read(firestoreProvider).collection('couples').doc(coupleId).update(
-      {
-        'memberPhotos.$uid':
-            photoUrl == null ? FieldValue.delete() : photoUrl,
-      },
+      {'memberPhotos.$uid': photoUrl ?? FieldValue.delete()},
     );
   } catch (error) {
     debugPrint('Nao consegui sincronizar memberPhotos: $error');
