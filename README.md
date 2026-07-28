@@ -4,6 +4,18 @@ Watchlist compartilhada para casais. Busca o título na TMDB, salva na lista
 dos dois em tempo real e mostra em quais plataformas de streaming ele está
 disponível no Brasil.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01_entrar.jpeg" width="200"><br><sub>Entrar</sub></td>
+    <td align="center"><img src="docs/screenshots/02_criar_conta.jpeg" width="200"><br><sub>Criar conta</sub></td>
+    <td align="center"><img src="docs/screenshots/03_lista.jpeg" width="200"><br><sub>Nossa lista</sub></td>
+    <td align="center"><img src="docs/screenshots/04_buscar.jpeg" width="200"><br><sub>Buscar</sub></td>
+    <td align="center"><img src="docs/screenshots/05_perfil.jpeg" width="200"><br><sub>Perfil</sub></td>
+  </tr>
+</table>
+
 ## Stack
 
 - **Flutter** (Android e iOS) com **Riverpod** manual (Notifier, sem codegen)
