@@ -45,7 +45,16 @@ class ShellScaffold extends ConsumerWidget {
         shell.goBranch(0);
       },
       child: Scaffold(
-        body: shell,
+        // Sem o limite de largura, lista/busca/perfil esticam borda a borda
+        // em janela larga de desktop (web), e cards com poster de um lado e
+        // menu do outro ficam com um vao enorme no meio. 640 e o suficiente
+        // para nao apertar o telefone e nao esticar demais no desktop.
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: shell,
+          ),
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: shell.currentIndex,
           onDestinationSelected: (index) {

@@ -88,117 +88,126 @@ class DetailsScreen extends ConsumerWidget {
                 ),
               ),
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                // O backdrop no SliverAppBar fica full-bleed de proposito;
+                // so o texto abaixo precisa de limite de largura, senao a
+                // sinopse vira uma linha so em janela larga de desktop.
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Chip(
-                            label: Text(isMovie ? 'Filme' : 'Série'),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          if (year != null)
-                            Text(year,
-                                style: TextStyle(
-                                    color: scheme.onSurfaceVariant)),
-                          if (rating != null && rating > 0) ...[
-                            Icon(Icons.star_rounded,
-                                size: 18, color: scheme.primary),
-                            Text(rating.toStringAsFixed(1)),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: () async {
-                          final coupleId = ref.read(coupleIdProvider);
-                          final user = ref.read(authStateProvider).value;
-                          if (coupleId == null || user == null) return;
-                          final genreIds =
-                              ((data['genres'] as List<dynamic>?) ?? [])
-                                  .map((genre) =>
-                                      ((genre as Map<String, dynamic>)['id']
-                                              as num)
-                                          .toInt())
-                                  .toList();
-                          final outcome = await ref
-                              .read(watchlistRepositoryProvider)
-                              .add(
-                                coupleId,
-                                WatchItem(
-                                  tmdbId: tmdbId,
-                                  mediaType: mediaType,
-                                  title: title,
-                                  posterPath: posterPath,
-                                  year: year,
-                                  addedBy: user.uid,
-                                  addedByName: (ref
-                                              .read(currentUserDocProvider)
-                                              .value?['name'] as String?) ??
-                                      user.displayName ??
-                                      'Alguém',
-                                  genreIds: genreIds,
-                                ),
-                              );
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(switch (outcome) {
-                                  AddResult.added =>
-                                    '"$title" entrou na lista de vocês.',
-                                  AddResult.alreadyInList =>
-                                    '"$title" já estava na lista de vocês.',
-                                  AddResult.restored =>
-                                    '"$title" voltou da lixeira, '
-                                        'do jeito que estava.',
-                                }),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.favorite_rounded),
-                        label: const Text('Adicionar à nossa lista'),
-                      ),
-                      if (overview.isNotEmpty) ...[
-                        const SizedBox(height: 24),
-                        Text('Sinopse',
+                          Text(
+                            title,
                             style: Theme.of(context)
                                 .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 8),
-                        Text(
-                          overview,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  height: 1.5),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      Text('Onde assistir',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 12),
-                      _ProvidersSection(providers: providers),
-                    ],
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Chip(
+                                label: Text(isMovie ? 'Filme' : 'Série'),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              if (year != null)
+                                Text(year,
+                                    style: TextStyle(
+                                        color: scheme.onSurfaceVariant)),
+                              if (rating != null && rating > 0) ...[
+                                Icon(Icons.star_rounded,
+                                    size: 18, color: scheme.primary),
+                                Text(rating.toStringAsFixed(1)),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () async {
+                              final coupleId = ref.read(coupleIdProvider);
+                              final user = ref.read(authStateProvider).value;
+                              if (coupleId == null || user == null) return;
+                              final genreIds =
+                                  ((data['genres'] as List<dynamic>?) ?? [])
+                                      .map((genre) =>
+                                          ((genre as Map<String, dynamic>)['id']
+                                                  as num)
+                                              .toInt())
+                                      .toList();
+                              final outcome = await ref
+                                  .read(watchlistRepositoryProvider)
+                                  .add(
+                                    coupleId,
+                                    WatchItem(
+                                      tmdbId: tmdbId,
+                                      mediaType: mediaType,
+                                      title: title,
+                                      posterPath: posterPath,
+                                      year: year,
+                                      addedBy: user.uid,
+                                      addedByName: (ref
+                                                  .read(currentUserDocProvider)
+                                                  .value?['name']
+                                              as String?) ??
+                                          user.displayName ??
+                                          'Alguém',
+                                      genreIds: genreIds,
+                                    ),
+                                  );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(switch (outcome) {
+                                      AddResult.added =>
+                                        '"$title" entrou na lista de vocês.',
+                                      AddResult.alreadyInList =>
+                                        '"$title" já estava na lista de vocês.',
+                                      AddResult.restored =>
+                                        '"$title" voltou da lixeira, '
+                                            'do jeito que estava.',
+                                    }),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.favorite_rounded),
+                            label: const Text('Adicionar à nossa lista'),
+                          ),
+                          if (overview.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            Text('Sinopse',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 8),
+                            Text(
+                              overview,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      height: 1.5),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
+                          Text('Onde assistir',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 12),
+                          _ProvidersSection(providers: providers),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
