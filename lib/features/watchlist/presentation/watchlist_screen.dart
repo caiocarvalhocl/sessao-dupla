@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../data/tmdb_repository.dart';
 import '../data/watchlist_repository.dart';
 import '../domain/watch_item.dart';
 import 'trash_sweeper.dart';
@@ -26,8 +27,34 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   WatchStatus _filter = WatchStatus.toWatch;
   String? _mediaType; // null = tudo, 'movie' ou 'tv'
   int? _genreId; // null = todos os generos
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
 
-  void _spinRoulette() {
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// So entram no sorteio itens com alguma plataforma de streaming por
+  /// assinatura (bloco `flatrate` da TMDB/JustWatch) na regiao do casal.
+  /// So dar para alugar ou comprar nao conta: ninguem quer que o sorteio
+  /// mande pagar por um filme quando a ideia e so escolher o que ja da
+  /// para assistir com o que os dois ja pagam.
+  Future<bool> _hasStreaming(WatchItem item) async {
+    try {
+      final providers = await ref
+          .read(tmdbRepositoryProvider)
+          .watchProviders(item.mediaType, item.tmdbId);
+      final flatrate = providers?['flatrate'] as List<dynamic>?;
+      return flatrate != null && flatrate.isNotEmpty;
+    } catch (_) {
+      // Sem info de disponibilidade, fica de fora do sorteio.
+      return false;
+    }
+  }
+
+  Future<void> _spinRoulette() async {
     final snap = ref.read(watchlistProvider).value;
     final pool = (snap?.items ?? const <WatchItem>[])
         .where((item) => item.status == WatchStatus.toWatch)
@@ -44,9 +71,44 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
       );
       return;
     }
+
     showDialog<void>(
       context: context,
-      builder: (context) => _RouletteDialog(pool: pool),
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 20),
+            Expanded(child: Text('Vendo o que dá para assistir agora...')),
+          ],
+        ),
+      ),
+    );
+
+    final flags = await Future.wait(pool.map(_hasStreaming));
+    final streamable = [
+      for (var i = 0; i < pool.length; i++)
+        if (flags[i]) pool[i],
+    ];
+
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+
+    if (streamable.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Nada com streaming disponível pra sortear agora — só alugar/comprar ou nada por perto.'),
+        ),
+      );
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => _RouletteDialog(pool: streamable),
     );
   }
 
@@ -144,6 +206,28 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onChanged: (value) =>
+                  setState(() => _searchQuery = value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Buscar na lista...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => setState(() {
+                          _searchController.clear();
+                          _searchQuery = '';
+                        }),
+                      ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: SegmentedButton<WatchStatus>(
               showSelectedIcon: false,
               segments: const [
@@ -185,13 +269,19 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
                         _mediaType == null || item.mediaType == _mediaType)
                     .where((item) =>
                         _genreId == null || item.genreIds.contains(_genreId))
+                    .where((item) =>
+                        _searchQuery.isEmpty ||
+                        item.title.toLowerCase().contains(_searchQuery))
                     .toList();
                 final content = filtered.isEmpty
                     ? (statusItems.isEmpty
                         ? _EmptyState(filter: _filter)
                         : Center(
                             child: Text(
-                              'Nada com esses filtros por aqui.',
+                              _searchQuery.isEmpty
+                                  ? 'Nada com esses filtros por aqui.'
+                                  : 'Nenhum título encontrado para "$_searchQuery".',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                   color: Theme.of(context)
                                       .colorScheme
