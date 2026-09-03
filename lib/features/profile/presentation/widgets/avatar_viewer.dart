@@ -88,14 +88,14 @@ class _AvatarViewer extends ConsumerWidget {
                     child: CachedNetworkImage(
                       imageUrl: url,
                       fit: BoxFit.contain,
-                      placeholder: (_, __) => const SizedBox(
+                      placeholder: (_, _) => const SizedBox(
                         width: 32,
                         height: 32,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                       // A foto pode ter sido removida do Storage pelo outro
                       // aparelho enquanto esta tela estava aberta.
-                      errorWidget: (_, __, ___) =>
+                      errorWidget: (_, _, _) =>
                           _EmptyState(initials: profile.initials),
                     ),
                   ),
