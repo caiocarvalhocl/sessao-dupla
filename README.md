@@ -18,7 +18,7 @@ disponível no Brasil.
 
 ## Stack
 
-- **Flutter** (Android e iOS) com **Riverpod** manual (Notifier, sem codegen)
+- **Flutter** (Android, iOS e Web) com **Riverpod** manual (Notifier, sem codegen)
 - **Firebase**: Firestore (dados + sync em tempo real), Auth (email/senha),
   Cloud Messaging (push, planejado)
 - **TMDB** via Dio (busca, detalhes, disponibilidade de streaming)
@@ -56,6 +56,14 @@ O id do item é determinístico (`movie_550`), então adicionar o mesmo filme
 duas vezes sobrescreve em vez de duplicar. As regras de acesso estão em
 `firestore.rules` e precisam ser publicadas no Console (Firestore Database >
 Rules > Publish) sempre que mudarem.
+
+### Layout responsivo (web/desktop)
+
+As telas depois do login (lista, busca, perfil, detalhe) ficam dentro de um
+`Center` + `ConstrainedBox(maxWidth: 640)` — em `ShellScaffold` para as três
+abas, e no bloco de texto de `DetailsScreen` (o backdrop continua full-bleed).
+Sem isso, os cards esticam borda a borda em janela larga de desktop. Login e
+pareamento já seguiam esse padrão (maxWidth 420, formulário mais estreito).
 
 ## Rodando o projeto
 
@@ -96,14 +104,35 @@ limpo, a correção upstream chegou e o workaround pode sumir.
 firebase_core, firebase_auth, cloud_firestore e firebase_messaging são uma
 família versionada em bloco. Nunca atualize um isolado.
 
+### "Requests from this Android client application ... are blocked" /
+### `API_KEY_ANDROID_APP_BLOCKED` no login com Google ou reset de senha
+
+A chave de API Android do Google Cloud está restrita por SHA-1 + package
+name, e o certificado do build atual não está cadastrado nela. Pegue o
+SHA-1 do keystore em uso (`cd android && ./gradlew signingReport`, variante
+`debug` para desenvolvimento) e cadastre em dois lugares — normalmente o
+primeiro já propaga pro segundo, mas confira os dois se o erro persistir:
+
+1. Firebase Console > Project settings > app Android > SHA certificate
+   fingerprints > Add fingerprint.
+2. Google Cloud Console > APIs & Services > Credentials > chave "Android key
+   (auto created by Firebase)" > Application restrictions > confira se o
+   SHA-1 atual está na lista de package name + fingerprint.
+
+Depois de cadastrar, espere alguns minutos e feche o app por completo antes
+de tentar de novo (hot reload não basta; o Google Play Services guarda
+cache negativo).
+
 ## Roadmap
 
 1. ~~Auth + pareamento por código~~ ✔
 2. ~~Watchlist em tempo real (3 estados) + busca TMDB + onde assistir~~ ✔
 3. ~~Push notification (Cloud Function no evento de criação + FCM)~~ ✔
 4. ~~Login com Google, recuperação de senha, edição de perfil~~ ✔
-5. ~~Filtros por tipo e gênero, roleta, modo offline, erros da TMDB~~ ✔
-6. Publicação: conta Apple Developer (manual), pipeline Codemagic
+5. ~~Filtros por tipo e gênero, busca na lista, roleta (só com streaming
+   disponível), modo offline, erros da TMDB~~ ✔
+6. ~~Layout responsivo para web/desktop~~ ✔
+7. Publicação: conta Apple Developer (manual), pipeline Codemagic
    (codemagic.yaml pronto) + TestFlight, Play Console
 
 ## Push notifications
