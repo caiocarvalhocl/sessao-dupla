@@ -28,10 +28,26 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   String? _mediaType; // null = tudo, 'movie' ou 'tv'
   int? _genreId; // null = todos os generos
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    // canPop e lido no build, entao ganhar ou perder foco precisa
+    // reconstruir a tela para o PopScope enxergar o estado novo. Mesmo
+    // comportamento da busca (search_screen.dart).
+    _searchFocus.addListener(_onSearchFocusChanged);
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _searchFocus.removeListener(_onSearchFocusChanged);
+    _searchFocus.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -186,7 +202,15 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
       ref.read(trashSweeperProvider).sweep(deleted);
     });
 
-    return Scaffold(
+    return PopScope(
+      // Mesmo truque da busca (search_screen.dart): com o campo ainda em
+      // foco, voltar so fecha o teclado; o segundo toque e que navega.
+      canPop: !_searchFocus.hasFocus,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _searchFocus.unfocus();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Nossa lista'),
         actions: [
@@ -208,9 +232,14 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: TextField(
               controller: _searchController,
+              focusNode: _searchFocus,
               textInputAction: TextInputAction.search,
               onChanged: (value) =>
                   setState(() => _searchQuery = value.trim().toLowerCase()),
+              onSubmitted: (_) => _searchFocus.unfocus(),
+              // Sem isto o teclado (e o foco) fica preso no campo mesmo
+              // tocando em outro lugar da tela.
+              onTapOutside: (_) => _searchFocus.unfocus(),
               decoration: InputDecoration(
                 hintText: 'Buscar na lista...',
                 prefixIcon: const Icon(Icons.search_rounded),
@@ -308,6 +337,7 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
