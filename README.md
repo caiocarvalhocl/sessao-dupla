@@ -19,8 +19,9 @@ disponível no Brasil.
 ## Stack
 
 - **Flutter** (Android, iOS e Web) com **Riverpod** manual (Notifier, sem codegen)
-- **Firebase**: Firestore (dados + sync em tempo real), Auth (email/senha),
-  Cloud Messaging (push, planejado)
+- **Firebase Spark** com Firestore (dados, fotos de perfil e sync), Auth
+  (email/senha e Google) e Cloud Messaging
+- **Cloudflare Workers** no plano gratuito para envio de push via FCM HTTP v1
 - **TMDB** via Dio (busca, detalhes, disponibilidade de streaming)
 - **go_router** com StatefulShellRoute (abas: Lista, Buscar, Perfil)
 - **cached_network_image** (posters com cache em disco)
@@ -38,22 +39,27 @@ lib/
     auth/         # login, cadastro, pareamento por código de convite
     watchlist/    # lista do casal, busca TMDB, detalhes + onde assistir
     profile/      # perfil, código de convite, sobre
-    notifications/# (pendente) push via Cloud Function + FCM
+    notifications/# cadastro de aparelhos e recebimento de push
+worker/           # endpoint de envio de push
 ```
 
 ### Modelo de dados (Firestore)
 
 ```
-users/{uid}                     # nome, email, coupleId
+users/{uid}                     # nome, email, coupleId, photoUrl, fcmToken legado
+users/{uid}/devices/{deviceId}   # token FCM por aparelho
 inviteCodes/{code}              # coupleId (lookup do convite sem expor couples)
-couples/{coupleId}              # members[], memberNames{}, inviteCode
+couples/{coupleId}              # members[], memberNames{}, memberPhotos{}, inviteCode
 couples/{coupleId}/watchlist/{mediaType_tmdbId}
                                 # título, poster, ano, quem adicionou,
                                 # status: to_watch | unfinished | watched
 ```
 
-O id do item é determinístico (`movie_550`), então adicionar o mesmo filme
-duas vezes sobrescreve em vez de duplicar. As regras de acesso estão em
+Fotos de perfil são gravadas como data URI JPEG de até 200 mil caracteres
+em `users/{uid}.photoUrl` e `couples/{coupleId}.memberPhotos.{uid}`.
+
+O id do item é determinístico (`movie_550`). Adicionar um filme que já está
+ativo mantém o registro existente. As regras de acesso estão em
 `firestore.rules` e precisam ser publicadas no Console (Firestore Database >
 Rules > Publish) sempre que mudarem.
 
@@ -127,7 +133,7 @@ cache negativo).
 
 1. ~~Auth + pareamento por código~~ ✔
 2. ~~Watchlist em tempo real (3 estados) + busca TMDB + onde assistir~~ ✔
-3. ~~Push notification (Cloud Function no evento de criação + FCM)~~ ✔
+3. ~~Push para adições, reações e comentários~~ ✔
 4. ~~Login com Google, recuperação de senha, edição de perfil~~ ✔
 5. ~~Filtros por tipo e gênero, busca na lista, roleta (só com streaming
    disponível), modo offline, erros da TMDB~~ ✔
@@ -137,16 +143,29 @@ cache negativo).
 
 ## Push notifications
 
-O token FCM de cada aparelho fica em `users/{uid}.fcmToken`. A Cloud
-Function `notifyPartnerOnAdd` (functions/src/index.ts) dispara quando um
-item entra na watchlist e notifica o outro membro do casal.
+O app chama `POST /notify` no Worker depois de gravar um item novo, uma reação
+ou um comentário. O Worker valida o ID token do Firebase, consulta os dados
+no Firestore e envia o push aos aparelhos do outro membro do casal. Para
+instalações antigas, há fallback para `users/{uid}.fcmToken`.
 
-Deploy da função (uma vez, e a cada mudança em functions/):
+No Firebase Console, abra **Configurações do projeto > Contas de serviço**
+e gere uma chave privada JSON da conta de serviço do projeto com acesso ao
+Firestore e ao FCM. Guarde o arquivo fora do repositório. Com uma conta
+Cloudflare no plano gratuito, rode a partir da raiz do projeto:
 
+```sh
+cd worker
+npx wrangler deploy
+npx wrangler secret put SERVICE_ACCOUNT < /caminho/para/chave.json
 ```
-cd functions && npm install && cd ..
-firebase deploy --only functions
-```
+
+Use a URL publicada com o sufixo `/notify` em
+`--dart-define=PUSH_URL=https://<worker>.workers.dev/notify` no build local
+ou na variável `PUSH_URL` do Codemagic. Com o valor vazio, o app grava as
+alterações sem solicitar envio de push.
+
+Os testes do Worker rodam com `node --test worker/test/*.test.mjs` a partir
+da raiz.
 
 Com o app aberto a mensagem vira SnackBar; em segundo plano o sistema
 mostra a notificação sozinho. Emulador precisa da imagem "Google Play"
@@ -168,7 +187,7 @@ Antes de funcionar, no Firebase Console:
 O arquivo codemagic.yaml define dois workflows: APK Android e IPA para o
 TestFlight. Pré-requisitos manuais listados no cabeçalho do próprio
 arquivo: conta Apple Developer Program (99 USD/ano), integração App Store
-Connect no Codemagic, grupo de variáveis com o TMDB_TOKEN, e o
+Connect no Codemagic, grupo de variáveis com `TMDB_TOKEN` e `PUSH_URL`, e o
 GoogleService-Info.plist do iOS gerado via `flutterfire configure`
 (ainda pendente neste repositório).
 

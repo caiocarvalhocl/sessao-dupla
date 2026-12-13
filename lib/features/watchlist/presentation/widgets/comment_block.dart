@@ -103,7 +103,7 @@ class CommentBlock extends ConsumerWidget {
       isVerdict: isVerdict,
       current: current,
     );
-    if (edit == null) return;
+    if (edit == null || edit.text?.trim() == current) return;
 
     final uid = ref.read(authStateProvider).value?.uid;
     final coupleId = ref.read(coupleIdProvider);

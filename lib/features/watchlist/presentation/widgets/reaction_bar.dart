@@ -67,6 +67,7 @@ class ReactionBar extends ConsumerWidget {
       isVerdict: isVerdict,
     );
     if (picked == null) return;
+    if (!picked.clear && picked.value == current?.value) return;
 
     final uid = ref.read(authStateProvider).value?.uid;
     final coupleId = ref.read(coupleIdProvider);

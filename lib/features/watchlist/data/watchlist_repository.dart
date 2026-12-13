@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/firebase_providers.dart';
@@ -35,8 +39,43 @@ enum AddResult {
 }
 
 class WatchlistRepository {
-  WatchlistRepository(this._firestore);
+  WatchlistRepository(this._firestore, this._auth);
   final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
+  static const _pushUrl = String.fromEnvironment('PUSH_URL');
+  static final _pushClient = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 10),
+    ),
+  );
+
+  Future<void> _notify(
+    String coupleId,
+    String itemId,
+    String uid,
+    String event, {
+    bool isVerdict = false,
+  }) async {
+    if (_pushUrl.isEmpty) return;
+    try {
+      final user = _auth.currentUser;
+      if (user == null || user.uid != uid) return;
+      final token = await user.getIdToken();
+      if (token == null) return;
+
+      await _pushClient.post<void>(
+        _pushUrl,
+        data: {
+          'coupleId': coupleId,
+          'itemId': itemId,
+          'event': event,
+          'isVerdict': isVerdict,
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } catch (_) {}
+  }
 
   CollectionReference<Map<String, dynamic>> _collection(String coupleId) =>
       _firestore.collection('couples').doc(coupleId).collection('watchlist');
@@ -106,6 +145,7 @@ class WatchlistRepository {
     }
 
     await ref.set(item.toMap());
+    unawaited(_notify(coupleId, item.docId, item.addedBy, 'added'));
     return AddResult.added;
   }
 
@@ -167,18 +207,22 @@ class WatchlistRepository {
     required String uid,
     required ReactionValue? value,
     bool isVerdict = false,
-  }) {
+  }) async {
     final path = '${isVerdict ? 'verdicts' : 'reactions'}.$uid';
     final doc = _collection(coupleId).doc(docId);
 
-    if (value == null) return doc.update({path: FieldValue.delete()});
+    if (value == null) {
+      await doc.update({path: FieldValue.delete()});
+      return;
+    }
 
-    return doc.update({
+    await doc.update({
       path: <String, Object?>{
         'value': value.dbValue,
         'at': FieldValue.serverTimestamp(),
       },
     });
+    unawaited(_notify(coupleId, docId, uid, 'reaction', isVerdict: isVerdict));
   }
 
   // ---------------------------------------------------------------------------
@@ -200,14 +244,17 @@ class WatchlistRepository {
     required String uid,
     required String? text,
     bool isVerdict = false,
-  }) {
+  }) async {
     final path = '${isVerdict ? 'verdictComments' : 'comments'}.$uid';
     final doc = _collection(coupleId).doc(docId);
     final clean = text?.trim() ?? '';
 
-    if (clean.isEmpty) return doc.update({path: FieldValue.delete()});
+    if (clean.isEmpty) {
+      await doc.update({path: FieldValue.delete()});
+      return;
+    }
 
-    return doc.update({
+    await doc.update({
       path: <String, Object?>{
         'text': clean,
         // serverTimestamp aqui e seguro, diferente do deletedAt: nada na UI
@@ -216,6 +263,7 @@ class WatchlistRepository {
         'at': FieldValue.serverTimestamp(),
       },
     });
+    unawaited(_notify(coupleId, docId, uid, 'comment', isVerdict: isVerdict));
   }
 
   // ---------------------------------------------------------------------------
@@ -289,5 +337,8 @@ class WatchlistRepository {
 }
 
 final watchlistRepositoryProvider = Provider<WatchlistRepository>(
-  (ref) => WatchlistRepository(ref.watch(firestoreProvider)),
+  (ref) => WatchlistRepository(
+    ref.watch(firestoreProvider),
+    ref.watch(firebaseAuthProvider),
+  ),
 );

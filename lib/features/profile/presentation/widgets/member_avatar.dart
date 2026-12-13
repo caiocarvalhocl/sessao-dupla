@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/member_providers.dart';
+import '../../data/avatar_repository.dart';
 import 'avatar_viewer.dart';
 
 /// Avatar de um membro, resolvido pelo uid a partir do doc do casal.
@@ -44,27 +44,30 @@ class MemberAvatar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final profile = ref.watch(memberProfileProvider(uid));
-    final url = profile.photoUrl;
+    final bytes = avatarBytes(profile.photoUrl);
 
-    final avatar = url == null || url.isEmpty
-        ? CircleAvatar(
-            radius: radius,
-            backgroundColor: theme.colorScheme.primaryContainer,
-            child: Text(
-              profile.initials,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-                fontSize: radius * 0.8,
+    final initials = Text(
+      profile.initials,
+      style: theme.textTheme.titleMedium?.copyWith(
+        color: theme.colorScheme.onPrimaryContainer,
+        fontSize: radius * 0.8,
+      ),
+    );
+    final avatar = CircleAvatar(
+      radius: radius,
+      backgroundColor: theme.colorScheme.primaryContainer,
+      child: bytes == null
+          ? initials
+          : ClipOval(
+              child: Image.memory(
+                bytes,
+                width: radius * 2,
+                height: radius * 2,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(child: initials),
               ),
             ),
-          )
-        : CircleAvatar(
-            radius: radius,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            // Nome de arquivo unico por upload, entao nao precisa de query
-            // param de cache busting.
-            backgroundImage: CachedNetworkImageProvider(url),
-          );
+    );
 
     final content = !highlight
         ? avatar

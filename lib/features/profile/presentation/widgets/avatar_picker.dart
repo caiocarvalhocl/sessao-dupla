@@ -103,7 +103,7 @@ class _AvatarPickerState extends ConsumerState<AvatarPicker> {
         ),
       ),
     );
-    if (action == null) return;
+    if (action == null || !mounted) return;
     await _run(action);
   }
 
@@ -113,8 +113,6 @@ class _AvatarPickerState extends ConsumerState<AvatarPicker> {
     if (uid == null || coupleId == null) return;
 
     final repository = ref.read(avatarRepositoryProvider);
-    final previousPath =
-        ref.read(currentUserDocProvider).value?['photoPath'] as String?;
 
     try {
       if (action == 'remove') {
@@ -122,25 +120,27 @@ class _AvatarPickerState extends ConsumerState<AvatarPicker> {
         await repository.remove(
           uid: uid,
           coupleId: coupleId,
-          previousPath: previousPath,
         );
       } else {
         final file = await repository.pick(
           action == 'camera' ? ImageSource.camera : ImageSource.gallery,
         );
-        if (file == null) return; // usuario cancelou
+        if (file == null || !mounted) return;
         setState(() => _busy = true);
         await repository.upload(
           uid: uid,
           coupleId: coupleId,
           file: file,
-          previousPath: previousPath,
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não consegui atualizar a foto: $error')),
+          SnackBar(
+            content: Text(error is FormatException
+                ? error.message
+                : 'Não consegui atualizar a foto: $error'),
+          ),
         );
       }
     } finally {

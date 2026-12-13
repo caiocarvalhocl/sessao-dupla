@@ -10,9 +10,8 @@ service cloud.firestore {
     // Aparelhos registrados para push. Regra PROPRIA de proposito: no
     // Firestore a permissao do documento pai NAO desce para as
     // subcolecoes, entao sem este bloco a gravacao do token falharia com
-    // permission-denied mesmo o dono estando logado. A Cloud Function usa
-    // o Admin SDK e passa por cima das regras, entao nao precisa de acesso
-    // declarado aqui.
+    // permission-denied mesmo o dono estando logado. O Worker usa
+    // uma conta de servico com acesso via IAM.
     match /users/{uid}/devices/{deviceId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }

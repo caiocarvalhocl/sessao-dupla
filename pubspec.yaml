@@ -33,7 +33,7 @@ dependencies:
   # Login com Google. O fluxo generico do firebase_auth
   # (signInWithProvider) nao e suportado para google.com no Android.
   google_sign_in: ^7.2.0
-  firebase_storage: ^13.4.5
+  image: ^4.9.1
   image_picker: ^1.2.3
 
 dev_dependencies:

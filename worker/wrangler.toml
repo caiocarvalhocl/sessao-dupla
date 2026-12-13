@@ -1,0 +1,6 @@
+name = "sessao-dupla-push"
+main = "index.mjs"
+compatibility_date = "2026-12-13"
+
+[vars]
+FIREBASE_PROJECT_ID = "sessao-dupla"

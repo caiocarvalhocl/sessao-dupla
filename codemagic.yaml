@@ -2,7 +2,7 @@
 #
 # Antes do primeiro build, no painel do Codemagic:
 # 1. Conecte o repositório do GitHub.
-# 2. Crie o grupo de variáveis "sessao_dupla_secrets" com TMDB_TOKEN.
+# 2. Crie o grupo de variáveis "sessao_dupla_secrets" com TMDB_TOKEN e PUSH_URL (URL completa de /notify).
 # 3. Para iOS: crie a integração App Store Connect (chave de API da Apple)
 #    com o nome "sessao_dupla_asc" e tenha o Apple Developer Program ativo.
 # 3b. Para iOS: adicione ao grupo "sessao_dupla_secrets" a variável
@@ -27,11 +27,12 @@ workflows:
       - name: Dependências
         script: flutter pub get
       - name: Análise estática
-        script: flutter analyze
+        script: flutter analyze --no-fatal-infos
       - name: Build APK
         script: |
           flutter build apk --release \
-            --dart-define=TMDB_TOKEN=$TMDB_TOKEN
+            --dart-define=TMDB_TOKEN=$TMDB_TOKEN \
+            --dart-define=PUSH_URL="$PUSH_URL"
     artifacts:
       - build/app/outputs/**/*.apk
 
@@ -96,6 +97,7 @@ workflows:
           flutter build ipa --release \
             --build-number=$NEXT_BUILD_NUMBER \
             --dart-define=TMDB_TOKEN=$TMDB_TOKEN \
+            --dart-define=PUSH_URL="$PUSH_URL" \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa

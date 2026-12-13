@@ -55,9 +55,10 @@ app.*.map.json
 # ou .env (acima). O acesso de verdade e controlado pelas Firestore Security
 # Rules, nao pelo segredo desses arquivos.
 
-# Cloud Functions
-functions/node_modules/
-functions/lib/
+# Cloudflare Worker
+worker/.wrangler/
+worker/.dev.vars
+worker/.dev.vars.*
 
 # Firebase CLI (cache local de deploy)
 .firebase/

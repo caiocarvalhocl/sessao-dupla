@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/member_providers.dart';
+import '../../data/avatar_repository.dart';
 
 /// Tag do Hero de um avatar. Precisa ser a MESMA no avatar pequeno e no
 /// visualizador para a foto crescer no lugar em vez de piscar.
@@ -41,7 +41,7 @@ class _AvatarViewer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(memberProfileProvider(uid));
-    final url = profile.photoUrl;
+    final bytes = avatarBytes(profile.photoUrl);
 
     return Scaffold(
       // Preto fixo, e nao a cor do tema: foto em tela cheia sobre fundo
@@ -80,22 +80,15 @@ class _AvatarViewer extends ConsumerWidget {
         child: Center(
           child: Hero(
             tag: avatarHeroTag(uid),
-            child: url == null || url.isEmpty
+            child: bytes == null
                 ? _EmptyState(initials: profile.initials)
                 : InteractiveViewer(
                     minScale: 1,
                     maxScale: 4,
-                    child: CachedNetworkImage(
-                      imageUrl: url,
+                    child: Image.memory(
+                      bytes,
                       fit: BoxFit.contain,
-                      placeholder: (_, _) => const SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      // A foto pode ter sido removida do Storage pelo outro
-                      // aparelho enquanto esta tela estava aberta.
-                      errorWidget: (_, _, _) =>
+                      errorBuilder: (_, _, _) =>
                           _EmptyState(initials: profile.initials),
                     ),
                   ),

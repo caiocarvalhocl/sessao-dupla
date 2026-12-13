@@ -33,9 +33,7 @@ enum PushState {
   noApns,
 }
 
-/// Registro do token FCM do aparelho no perfil do usuario. A Cloud Function
-/// (functions/src/index.ts) le esse token para notificar o parceiro quando
-/// um item novo entra na lista.
+/// Registro dos aparelhos que recebem push pelo Worker.
 class PushRepository {
   PushRepository(this._messaging, this._firestore);
   final FirebaseMessaging _messaging;
@@ -106,7 +104,7 @@ class PushRepository {
   /// (nenhuma dependencia nova, nenhum id sobrevivendo a desinstalacao).
   /// O preco e que uma rotacao de token cria um documento novo e deixa o
   /// antigo para tras; isso se resolve sozinho, porque o FCM responde
-  /// UNREGISTERED para o token velho e a Cloud Function apaga o documento
+  /// UNREGISTERED para o token velho e o Worker apaga o documento
   /// na primeira tentativa de envio. O alfabeto do token e base64url, que
   /// nao inclui barra, mas a troca abaixo fica como cinto de seguranca:
   /// barra em id de documento quebraria o caminho da colecao.
@@ -122,7 +120,7 @@ class PushRepository {
   ///
   /// O campo antigo users/{uid}.fcmToken continua sendo escrito por
   /// enquanto: enquanto existir gente com a versao anterior instalada, a
-  /// Cloud Function precisa do caminho antigo como reserva. Pode sair
+  /// Worker precisa do caminho antigo como reserva. Pode sair
   /// depois que todo mundo atualizar.
   ///
   /// `apnsReady` e `platform` nao servem para o envio, servem para
